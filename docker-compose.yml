@@ -1,0 +1,80 @@
+# Self-contained training lab. Bind published ports to loopback for safety.
+x-service: &common
+  build: .
+  restart: unless-stopped
+  environment:
+    DATA_DIR: /data
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=3)"]
+    interval: 15s
+    timeout: 5s
+    retries: 3
+
+services:
+  erp:
+    <<: *common
+    environment:
+      APP_KIND: erp
+      DATA_DIR: /data
+    ports: ["127.0.0.1:8101:8000"]
+    volumes: ["./volumes/erp:/data"]
+  wms:
+    <<: *common
+    environment:
+      APP_KIND: wms
+      DATA_DIR: /data
+    ports: ["127.0.0.1:8102:8000"]
+    volumes: ["./volumes/wms:/data"]
+  tms:
+    <<: *common
+    environment:
+      APP_KIND: tms
+      DATA_DIR: /data
+    ports: ["127.0.0.1:8103:8000"]
+    volumes: ["./volumes/tms:/data"]
+  crm:
+    <<: *common
+    environment:
+      APP_KIND: crm
+      DATA_DIR: /data
+    ports: ["127.0.0.1:8104:8000"]
+    volumes: ["./volumes/crm:/data"]
+  knowledge:
+    <<: *common
+    environment:
+      APP_KIND: knowledge
+      DATA_DIR: /data
+    ports: ["127.0.0.1:8105:8000"]
+    volumes: ["./volumes/knowledge:/data"]
+  analytics:
+    <<: *common
+    environment:
+      APP_KIND: analytics
+    ports: ["127.0.0.1:8106:8000"]
+  edi:
+    <<: *common
+    environment:
+      APP_KIND: edi
+      DATA_DIR: /data
+    ports: ["127.0.0.1:8107:8000"]
+    volumes: ["./volumes/edi:/data"]
+  portal:
+    <<: *common
+    environment:
+      APP_KIND: portal
+      ERP_URL: http://erp:8000
+      WMS_URL: http://wms:8000
+      TMS_URL: http://tms:8000
+      CRM_URL: http://crm:8000
+      KNOWLEDGE_URL: http://knowledge:8000
+      ANALYTICS_URL: http://analytics:8000
+      EDI_URL: http://edi:8000
+    ports: ["127.0.0.1:8080:8000"]
+    depends_on:
+      erp: {condition: service_healthy}
+      wms: {condition: service_healthy}
+      tms: {condition: service_healthy}
+      crm: {condition: service_healthy}
+      knowledge: {condition: service_healthy}
+      analytics: {condition: service_healthy}
+      edi: {condition: service_healthy}
