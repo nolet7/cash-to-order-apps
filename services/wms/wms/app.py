@@ -9,6 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 
 from c2o_common.health import health_router
+from c2o_common.messaging import KafkaEventPublisher, OutboxRelay
 from c2o_common.observability import install_observability
 from c2o_common.security import JwtVerifier, jwks_resolver
 from c2o_common.service_token import ServiceToken
@@ -47,7 +48,16 @@ def create_app(
         if settings.seed_profile == "light":
             async with app.state.session_factory() as session, session.begin():
                 await seed_warehouse_universe(session, settings.seed_tenant)
+        background = []
+        if settings.kafka_bootstrap:
+            publisher = KafkaEventPublisher(settings.kafka_bootstrap)
+            await publisher.start()
+            relay = OutboxRelay(app.state.session_factory, publisher, topic=settings.outbox_topic)
+            await relay.start()
+            background = [relay, publisher]
         yield
+        for component in background:
+            await component.stop()
         await engine.dispose()
 
     app = FastAPI(

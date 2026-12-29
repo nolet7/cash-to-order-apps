@@ -24,6 +24,8 @@ class Settings:
     seed_profile: str = "light"
     seed_tenant: str = "lsk-us"
     as_of: date = AS_OF
+    kafka_bootstrap: str | None = None
+    outbox_topic: str = "lsk.wms.events"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -40,4 +42,6 @@ class Settings:
             seed_profile=os.environ.get("SEED_PROFILE", "light"),
             seed_tenant=os.environ.get("SEED_TENANT", "lsk-us"),
             as_of=date.fromisoformat(os.environ.get("WMS_AS_OF", AS_OF.isoformat())),
+            kafka_bootstrap=os.environ.get("KAFKA_BOOTSTRAP") or None,
+            outbox_topic=os.environ.get("OUTBOX_TOPIC", "lsk.wms.events"),
         )

@@ -214,3 +214,30 @@ Scope delivered: a real warehouse application on PostgreSQL with stock balances,
 
 1. Event relay (Kafka) so the ERP learns of dispatch and the WMS receives ERP confirmations without polling.
 2. Next vertical slice: TMS (phase 4), or finish phase 2 (ERP pricing, payments, credit notes) first.
+
+## Event relay step (this update)
+
+Scope delivered: Kafka transport between the ERP and WMS (ADR 0006). The WMS publishes its outbox to `lsk.wms.events`. The ERP consumes those events and moves orders along: reserved → processing, dispatched → fulfilled. The relay and consumers run only when `KAFKA_BOOTSTRAP` is set.
+
+### Commands run and results (exact)
+
+- `docker compose -f compose.test.yml run --build --rm erp-tests`: **27 passed** (shared library), **46 passed** (ERP, including **3 Kafka tests** on a real broker: relay publish and ack, consumer applies a dispatch once under redelivery, and a poison message reaches the dead-letter topic). Exit **0**.
+- `docker compose -f compose.test.yml run --build --rm wms-tests`: **23 passed**, exit **0**.
+- Live: `kafka`, `erp` and `wms` healthy. ERP order `ORD-10306`, released and dispatched earlier in the WMS slice, became **fulfilled** in the ERP once the WMS outbox was relayed. This is the first end-to-end cross-service event flow. Outbox state: 0 unpublished rows in each database. ERP has 4 processed-event markers (reserved, picking completed, packing completed, dispatched). Recent logs show 0 errors after startup.
+
+### Bugs and findings
+
+- At startup the consumer group briefly reports "Group Coordinator not available" and a partition leader change is retried. Both are transient and self-clear; the logs show no errors after the first minute.
+- The ERP consumer records a processed marker for every WMS event it consumes, including types it does not apply. That keeps the idempotency rule simple and makes replays predictable.
+
+### Honest status of "all applications functional"
+
+- **Functional with real backends and UIs:** ERP (`:8101`) and WMS (`:8102`), both on PostgreSQL, with Keycloak sign-in, role enforcement, and event integration between them.
+- **Working through the portal, still legacy:** TMS, CRM, knowledge, analytics and EDI. Their APIs are the original in-memory-SQLite simulators. They have Swagger pages but no real application UI, and no real business rules beyond the simulators' own. The portal shows them but does not manage them.
+- **Not yet built to the mandate:** the TMS, CRM, knowledge (RAG), analytics (trained models) and EDI slices; phase 2 ERP completion (pricing, payments, credit notes, procurement); the WMS bins, lots, putaway and returns; Keycloak-backed sign-in on the portal; Kubernetes and Helm; Playwright and load tests; the full seed volume.
+
+### Next actions
+
+1. Decide how to proceed on the five remaining applications. Each one is a full slice of roughly the size of the ERP or WMS. A single session can finish about one slice with verification.
+2. Finish the ERP's phase 2 scope (pricing, payments, credit notes) so the sales-to-cash chain is complete.
+3. Add a warehouse-to-TMS event (phase 4) once a TMS exists.
