@@ -7,6 +7,7 @@ from datetime import date, datetime, timezone
 from typing import Any
 
 from sqlalchemy import and_, func, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from c2o_common.events import EventEnvelope
@@ -164,7 +165,11 @@ async def receive(session: AsyncSession, *, tenant_id: str, warehouse_id: str, s
     receipt = Receipt(id=f"RCV-{number}", tenant_id=tenant_id, warehouse_id=warehouse_id, supplier_reference=supplier_reference,
                       status="open", received_by=actor, received_at=_now())
     session.add(receipt)
-    await session.flush()
+    try:
+        await session.flush()
+    except IntegrityError as error:
+        # Two submissions of the same reference can both pass the check above; the unique index settles the race.
+        raise DomainError(409, "duplicate_receipt", "This supplier reference was already received at this warehouse") from error
     receiving = await _first_bin(session, tenant_id, warehouse_id, "RECEIVING")
     for index, line in enumerate(lines, start=1):
         await _item(session, tenant_id, line["sku"])
@@ -212,6 +217,7 @@ async def create_transfer(session: AsyncSession, *, tenant_id: str, from_warehou
         raise DomainError(422, "same_warehouse", "A transfer needs two different warehouses")
     await _warehouse(session, tenant_id, from_warehouse_id)
     await _warehouse(session, tenant_id, to_warehouse_id)
+    await _item(session, tenant_id, sku)
     balance = await _balance_for_update(session, tenant_id, from_warehouse_id, sku)
     if balance.on_hand - balance.allocated < quantity:
         raise DomainError(409, "insufficient_available", "Not enough unallocated stock to transfer")
@@ -299,6 +305,8 @@ async def submit_cycle_count(session: AsyncSession, *, tenant_id: str, count_id:
 
 async def report_damage(session: AsyncSession, *, tenant_id: str, warehouse_id: str, sku: str, lot_number: str, quantity: int,
                         reason: str, actor: str, correlation_id: str) -> DamageReport:
+    await _warehouse(session, tenant_id, warehouse_id)
+    await _item(session, tenant_id, sku)
     balance = await _balance_for_update(session, tenant_id, warehouse_id, sku)
     if balance.on_hand - quantity < balance.allocated:
         raise DomainError(409, "would_undercut_allocation", "Reporting this damage would leave less than is allocated")
@@ -320,6 +328,7 @@ async def report_damage(session: AsyncSession, *, tenant_id: str, warehouse_id: 
 async def record_return(session: AsyncSession, *, tenant_id: str, warehouse_id: str, fulfilment_order_id: str | None, sku: str,
                         lot_number: str, quantity: int, disposition: str, actor: str, correlation_id: str) -> Return:
     await _warehouse(session, tenant_id, warehouse_id)
+    await _item(session, tenant_id, sku)
     if disposition == "restock":
         balance = await _balance_for_update(session, tenant_id, warehouse_id, sku)
         balance.on_hand += quantity

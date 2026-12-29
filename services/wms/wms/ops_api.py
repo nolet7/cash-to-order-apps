@@ -113,7 +113,7 @@ async def _write(request: Request, action):
         try:
             return await action(session)
         except DomainError as error:
-            raise HTTPException(error.status, {"code": error.code, "message": error.message}) from error
+            raise HTTPException(error.status, {"code": error.code, "message": error.message, "details": error.details}) from error
 
 
 @router.get("/bins", summary="Storage bins with their zone and capacity")

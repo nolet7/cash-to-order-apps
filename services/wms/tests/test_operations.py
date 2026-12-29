@@ -1,4 +1,5 @@
 """Warehouse operations against real PostgreSQL. Every test checks the lot invariant after its change."""
+import asyncio
 from datetime import date
 
 import pytest
@@ -184,3 +185,44 @@ async def test_receipt_over_api_returns_the_new_receipt(client, token_for):
     again = await client.post("/v2/receipts", json=body, headers=auth(token_for(roles=("warehouse_operator",), subject="op")))
     assert again.status_code == 409
     assert again.json()["detail"]["code"] == "duplicate_receipt"
+
+
+async def test_unknown_sku_and_warehouse_are_refused_with_stable_codes(session_factory):
+    async with session_factory() as session, session.begin():
+        with pytest.raises(DomainError) as unknown_sku:
+            await report_damage(session, tenant_id=TEST_TENANT, warehouse_id=SOURCE, sku="NO-SUCH-SKU", lot_number="LEGACY",
+                                quantity=1, reason="Test for an unknown SKU", actor="wendy", correlation_id="val-test-1")
+    assert (unknown_sku.value.status, unknown_sku.value.code) == (422, "unknown_sku")
+    async with session_factory() as session, session.begin():
+        with pytest.raises(DomainError) as unknown_warehouse:
+            await create_transfer(session, tenant_id=TEST_TENANT, from_warehouse_id=SOURCE, to_warehouse_id="WH-NOPE-99",
+                                  sku=TEST_SKU, lot_number="LEGACY", quantity=1, actor="wendy", correlation_id="val-test-2")
+    assert (unknown_warehouse.value.status, unknown_warehouse.value.code) == (404, "warehouse_not_found")
+
+
+async def test_unknown_warehouse_over_api_has_the_standard_error_body(client, token_for):
+    body = {"warehouse_id": "WH-NOPE-99", "sku": TEST_SKU, "lot_number": "LEGACY", "quantity": 1, "reason": "Unknown warehouse test"}
+    response = await client.post("/v2/damage-reports", json=body, headers=auth(token_for(roles=("warehouse_operator",), subject="op")))
+    assert response.status_code == 404
+    detail = response.json()["detail"]
+    assert detail["code"] == "warehouse_not_found"
+    assert "message" in detail and "details" in detail
+
+
+async def test_concurrent_double_submit_receives_stock_exactly_once(session_factory):
+    lines = [{"sku": TEST_SKU, "lot_number": "LOT-RACE", "quantity": 7, "expiry": None}]
+
+    async def submit(correlation: str):
+        try:
+            async with session_factory() as session, session.begin():
+                await receive(session, tenant_id=TEST_TENANT, warehouse_id=TARGET, supplier_reference="ASN-RACE",
+                              lines=lines, actor="wendy", correlation_id=correlation)
+            return "ok"
+        except DomainError as error:
+            return error.code
+
+    outcomes = sorted(await asyncio.gather(submit("race-test-1"), submit("race-test-2")))
+    assert outcomes == ["duplicate_receipt", "ok"]
+    async with session_factory() as session:
+        assert await _on_hand(session, TARGET) == 1007
+        assert await invariant_holds(session, TEST_TENANT, TARGET, TEST_SKU)

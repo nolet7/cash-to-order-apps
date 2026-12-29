@@ -89,9 +89,16 @@ the applications.
 ## WMS warehouse operations (bins, lots, receiving and putaway, transfers, cycle counts, damage, returns)
 
 - `docker compose -f compose.test.yml down -v` then `docker compose -f compose.test.yml run --build --rm wms-tests`:
-  34 passed (32 on the first run; two were test-side errors, a wrong damage expectation and a string where a date was
-  required, both fixed and rerun).
+  37 passed on a fresh database. Earlier runs in this change had two test-side errors (a wrong damage expectation and a
+  string where a date was required), both fixed. A later run with the validation and race tests found a downgrade
+  problem in 0004, fixed by keeping the unique index in that migration only; the final run is the one recorded here.
+- Added after review: unknown SKU (422 unknown_sku) and unknown warehouse (404 warehouse_not_found) refused before any
+  write; concurrent double submit of one supplier reference gives exactly one receipt and one 409, with stock received once.
+- Live after `docker compose up -d --build wms`: first submission 201, repeat 409, unknown warehouse 404 with the
+  standard `{code, message, details}` body.
 - Lot invariant (sum of sellable lot balances equals the aggregate balance) checked after every operation in the suite.
+- Audit: no application in this repository has a uniform audit table. Writes record actor and correlation on stock movements
+  and outbox events. This is a gap for all seven applications, not specific to these operations.
 - `docker compose up -d --build wms`: readyz 200; login wendy.warehouse; receipt RCV-1 (201); repeat supplier reference
   (409, duplicate_receipt); lot LIVE-LOT-1 in BIN-WH-FL-01-001 (RECEIVING) with on_hand 12.
 - Frontend for these operations: NOT BUILT. API only (OpenAPI at /docs).
