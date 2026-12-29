@@ -103,6 +103,21 @@ docker compose up -d erp
 The volume names follow the compose project. Check `docker volume ls` first. The application re-runs its migrations and seed
 on start.
 
+## Full seed profile
+
+Run the full profile in its own compose project, so that an existing deployment's volumes are not touched. The two stacks
+use the same host ports, so stop the running one first.
+
+```bash
+docker compose stop                                              # keep the light stack's data
+COMPOSE_PROJECT_NAME=lskfull SEED_PROFILE=full docker compose up -d --build
+# ... check /readyz on 8101 to 8107 and the counts in LIMITATIONS.md ...
+COMPOSE_PROJECT_NAME=lskfull docker compose stop
+docker compose up -d                                             # restore the light stack
+```
+
+The full profile seeds only an empty database, so the separate project is the only safe route for an existing deployment.
+
 ## Test databases
 
 ```bash

@@ -140,14 +140,18 @@ async def segments(session: AsyncSession, *, tenant_id: str) -> list[dict[str, A
             for seg, tier, n in customers]
 
 
-async def contacts_for(session: AsyncSession, *, tenant_id: str, customer_id: str | None, q: str | None) -> list[Contact]:
-    query = select(Contact).where(Contact.tenant_id == tenant_id)
+async def contacts_for(session: AsyncSession, *, tenant_id: str, customer_id: str | None, q: str | None,
+                       page: int, page_size: int) -> tuple[list[Contact], int]:
+    conditions = [Contact.tenant_id == tenant_id]
     if customer_id:
-        query = query.where(Contact.customer_id == customer_id)
+        conditions.append(Contact.customer_id == customer_id)
     if q:
         like = f"%{q}%"
-        query = query.where(or_(Contact.name.ilike(like), Contact.email.ilike(like)))
-    return list((await session.execute(query.order_by(Contact.name).limit(200))).scalars())
+        conditions.append(or_(Contact.name.ilike(like), Contact.email.ilike(like)))
+    total = await session.scalar(select(func.count()).select_from(Contact).where(*conditions))
+    rows = (await session.execute(select(Contact).where(*conditions).order_by(Contact.name, Contact.id)
+                                  .offset((page - 1) * page_size).limit(page_size))).scalars().all()
+    return list(rows), int(total or 0)
 
 
 async def get_contact(session: AsyncSession, *, tenant_id: str, contact_id: str) -> Contact:

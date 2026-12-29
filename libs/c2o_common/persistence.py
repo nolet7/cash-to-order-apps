@@ -134,3 +134,19 @@ async def handle_once(
         return False
     await handler(session, envelope)
     return True
+
+
+async def insert_rows(session, model, rows, *, on_conflict_index=None, chunk_size: int = 500) -> None:
+    """Insert many rows in chunks, so that no statement exceeds PostgreSQL's bind-parameter limit (32,767).
+
+    Rows already present are skipped, as in ``on_conflict_do_nothing``. Seeds use this for the full profile.
+    """
+    from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+    for start in range(0, len(rows), chunk_size):
+        statement = pg_insert(model).values(rows[start:start + chunk_size])
+        if on_conflict_index:
+            statement = statement.on_conflict_do_nothing(index_elements=on_conflict_index)
+        else:
+            statement = statement.on_conflict_do_nothing()
+        await session.execute(statement)

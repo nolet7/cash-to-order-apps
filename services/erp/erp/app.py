@@ -47,9 +47,9 @@ def create_app(settings: Settings | None = None, *, verifier: JwtVerifier | None
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if settings.run_migrations:
             await asyncio.to_thread(run_migrations, settings.database_url)
-        if settings.seed_profile == "light":
+        if settings.seed_profile in ("light", "full"):
             async with app.state.session_factory() as session, session.begin():
-                await seed_universe(session, settings.seed_tenant)
+                await seed_universe(session, settings.seed_tenant, settings.seed_profile)
                 await seed_accounts(session, settings.seed_tenant, list(DEMO_ACCOUNTS), settings.demo_password)
         stop = asyncio.Event()
         dispatcher = None

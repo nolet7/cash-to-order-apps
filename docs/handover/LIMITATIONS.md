@@ -14,33 +14,37 @@ exists in its place, and what would close it. The requirement-by-requirement sta
 | EDI identifiers | `EDI-XXXXX` | `EDI-<doc type>-<n>` such as `EDI-850-1001` | Same as above. | Accept, or change the generator. |
 | EDI compliance | Educational subset | Educational subset of 850, 855, 856, 810, 846 and 997 | As required. Not certified. | None. |
 
-## Full seed profile (mandate section 13): not built
+## Full seed profile (mandate section 13): built and measured
 
-Only the `light` profile exists. `SEED_PROFILE=full` is accepted by settings and does nothing. Counts measured through the
-live APIs on the last update:
+`SEED_PROFILE=full` seeds the full volumes. The light profile is the default and is unchanged. Counts below were read
+through the live APIs from a full-profile stack (separate compose project, fresh volumes), on the date of the last update:
 
-| Entity | Mandate | Present | Gap |
+| Entity | Mandate | Measured | Notes |
 |---|---|---|---|
-| Customers | 250 | 12 (ERP and CRM) | 238 |
-| Customer contacts | 500 | 24 (CRM) | 476 |
-| Suppliers | 50 | 0 (ERP) | 50 |
-| Products and SKUs | 150 | 8 (ERP) | 142 |
-| Warehouses | 5 | 5 (WMS) | none |
-| Warehouse bins | 500 | 500 (WMS) | none |
-| Sales orders | 5,000 | 63 (ERP) | 4,937 |
-| Purchase orders | 1,000 | 0 (ERP) | 1,000 |
-| Shipments | 4,000 | 52 (TMS) | 3,948 |
-| Carriers | 20 | 20 (TMS) | none |
-| Vehicles | 100 | 100 (TMS) | none |
-| Invoices | 4,000 | 51 (ERP) | 3,949 |
-| Payments | 3,000 | 7 (ERP) | 2,993 |
-| Support cases | 1,500 | 42 (CRM) | 1,458 |
-| EDI transactions | 10,000 | 8 (EDI) | 9,992 |
-| Enterprise documents | 100 | 125 (Knowledge, published and archived) | none |
-| Historical ML training records | 50,000 | 50,000 shipment rows and 4,000 invoice rows (Analytics) | Invoices are 4,000 against the 50,000 total; the 50,000 figure is met by shipments only. |
+| Customers | 250 | 250 (ERP and CRM) | |
+| Customer contacts | 500 | 500 generated, plus the golden contacts (CRM) | The list is paged (default 25, maximum 100). |
+| Suppliers | 50 | 50 (ERP) | |
+| Products and SKUs | 150 | 150 (ERP) | Descriptive codes, see Deviations. |
+| Warehouses | 5 | 5 (WMS) | |
+| Warehouse bins | 500 | 500 (WMS) | |
+| Sales orders | 5,000 | 5,000 (ERP) | |
+| Purchase orders | 1,000 | 1,000 (ERP) | 2,045 purchase order lines. |
+| Shipments | 4,000 | 4,000 (TMS) | One shipment per order, as the database requires. |
+| Carriers | 20 | 20 (TMS) | |
+| Vehicles | 100 | 100 (TMS) | |
+| Invoices | 4,000 | 4,000 (ERP) | |
+| Payments | 3,000 | 3,000 (ERP) | Each invoice's payments add up to its paid amount. |
+| Support cases | 1,500 | 1,541 (CRM) | Includes the golden cases. |
+| EDI transactions | 10,000 | 10,000 (EDI) | Generated transactions carry summaries, not raw X12 (see below). |
+| Enterprise documents | 100 | 125 (Knowledge) | Includes superseded and expired versions. |
+| Historical ML training records | 50,000 | 50,000 shipment rows; 4,000 invoice rows (Analytics) | The training frames are 50,000 rows for delay and complaint models. |
 
-Closing this needs a deterministic full generator for ERP, CRM, TMS, WMS and EDI, driven by the shared universe, and a
-seed-time check that the counts match the profile. It is the largest open item.
+Limits of the full profile:
+- Generated EDI transactions have a control number, direction, status and a summary, but no raw X12 text. The raw view is
+  empty for them. Golden transactions keep their raw X12.
+- Generated cases have an opening event only. Their resolution is recorded on the case.
+- The full profile is seeded only into an empty database. An existing light database is not converted.
+- Generated order history is the shared synthetic universe. Golden records keep their identifiers.
 
 ## Scenarios (section 15): partly seeded
 

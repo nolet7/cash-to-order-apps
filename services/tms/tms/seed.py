@@ -13,6 +13,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from c2o_common import universe
+from c2o_common.persistence import insert_rows
 from tms.models import Carrier, Driver, Shipment, ShipmentEvent, Vehicle
 
 GOLDEN_CARRIERS = (("CAR-DF", "Demo Freight", "DFRT"), ("CAR-EL", "Example Logistics", "EXLG"))
@@ -40,19 +41,17 @@ def _carrier_for(order_id: str, carrier_list) -> str:
     return carrier_list[sum(ord(ch) for ch in order_id) % len(carrier_list)][0]
 
 
-async def seed_transport_universe(session: AsyncSession, tenant_id: str) -> dict[str, int]:
+async def seed_transport_universe(session: AsyncSession, tenant_id: str, profile: str = "light") -> dict[str, int]:
     rng = random.Random(universe.SEED + 3)
     carrier_list = carriers()
     scac_of = {cid: scac for cid, _, scac in carrier_list}
-    customers = universe.all_customers()
-    orders = universe.GOLDEN_ORDERS + universe.generated_orders(customers)
-    billable = [o for o in orders if o.status in ("confirmed", "processing", "fulfilled")]
+    full = profile == "full"
+    customers = universe.all_customers(extra=universe.FULL_CUSTOMER_EXTRA) if full else universe.all_customers()
+    orders = universe.GOLDEN_ORDERS + universe.generated_orders(customers, count=universe.FULL_ORDER_COUNT, products_list=universe.all_products(full=True), min_billable=4000 - len(universe.GOLDEN_INVOICES)) if full else universe.GOLDEN_ORDERS + universe.generated_orders(customers)
+    # The full profile creates its shipments below from the profile generator; the light loop stays for the light profile.
+    billable = [] if full else [o for o in orders if o.status in ("confirmed", "processing", "fulfilled")]
 
-    await session.execute(
-        insert(Carrier)
-        .values([dict(id=cid, tenant_id=tenant_id, name=name, scac=scac, active=True) for cid, name, scac in carrier_list])
-        .on_conflict_do_nothing(index_elements=["id"])
-    )
+    await insert_rows(session, Carrier, [dict(id=cid, tenant_id=tenant_id, name=name, scac=scac, active=True) for cid, name, scac in carrier_list], on_conflict_index=["id"])
     vehicle_rows, driver_rows = [], []
     for cid, name, scac in carrier_list:
         for n in range(1, 6):
@@ -62,8 +61,8 @@ async def seed_transport_universe(session: AsyncSession, tenant_id: str) -> dict
         for n in range(1, 3):
             driver_rows.append(dict(id=f"DRV-{cid[4:]}-{n}", tenant_id=tenant_id, carrier_id=cid,
                                     name=f"{name.split()[0]} driver {n}", license_class="CDL-A"))
-    await session.execute(insert(Vehicle).values(vehicle_rows).on_conflict_do_nothing(index_elements=["id"]))
-    await session.execute(insert(Driver).values(driver_rows).on_conflict_do_nothing(index_elements=["id"]))
+    await insert_rows(session, Vehicle, vehicle_rows, on_conflict_index=["id"])
+    await insert_rows(session, Driver, driver_rows, on_conflict_index=["id"])
 
     shipment_rows, event_rows = [], []
 
@@ -132,7 +131,25 @@ async def seed_transport_universe(session: AsyncSession, tenant_id: str) -> dict
             add(base(sid, order.id, wh, carrier, "pending", tracking, None, created, "0.00"),
                 [event(sid, "shipment_created", "pending", created)])
 
-    await session.execute(insert(Shipment).values(shipment_rows).on_conflict_do_nothing(index_elements=["id"]))
+    await insert_rows(session, Shipment, shipment_rows, on_conflict_index=["id"])
+    if full:
+        from c2o_common import profile as full_profile
+
+        vehicles_by_carrier: dict[str, list[str]] = {}
+        for vehicle in vehicle_rows:
+            vehicles_by_carrier.setdefault(vehicle["carrier_id"], []).append(vehicle["id"])
+        drivers_by_carrier: dict[str, list[str]] = {}
+        for driver in driver_rows:
+            drivers_by_carrier.setdefault(driver["carrier_id"], []).append(driver["id"])
+        golden_orders = {"ORD-10245", "ORD-10246", "ORD-10247"}
+        order_pairs = [(o.id, o.status) for o in orders
+                       if o.status in ("fulfilled", "confirmed", "processing") and o.id not in golden_orders]
+        full_shipments, full_events = full_profile.shipments(order_pairs, [cid for cid, _, _ in carrier_list], vehicles_by_carrier,
+                                                             drivers_by_carrier, count=4000 - len(shipment_rows))
+        await insert_rows(session, Shipment, [dict(tenant_id=tenant_id, **row) for row in full_shipments], on_conflict_index=["id"])
+        await insert_rows(session, ShipmentEvent, [dict(tenant_id=tenant_id, correlation_id="seed-transport-full", **row)
+                                                             for row in full_events])
+        shipment_rows = shipment_rows + full_shipments
     existing = await session.scalar(text("SELECT COUNT(*) FROM shipment_events WHERE tenant_id = :t"), {"t": tenant_id})
     if not existing:
         await session.execute(insert(ShipmentEvent).values(event_rows))

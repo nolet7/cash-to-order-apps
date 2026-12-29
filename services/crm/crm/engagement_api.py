@@ -158,11 +158,13 @@ async def segments(request: Request, principal: Annotated[Principal, Depends(req
 
 @router.get("/contacts", summary="Customer contacts")
 async def list_contacts(request: Request, principal: Annotated[Principal, Depends(require_roles(*READ_ROLES))],
-                        customer_id: str | None = Query(default=None, max_length=64), q: str | None = Query(default=None, max_length=80)) -> dict:
+                        customer_id: str | None = Query(default=None, max_length=64), q: str | None = Query(default=None, max_length=80),
+                        page: PageNumber = 1, page_size: PageSize = 25) -> dict:
     async def action(session):
-        rows = await engagement.contacts_for(session, tenant_id=principal.tenant_id, customer_id=customer_id, q=q)
+        rows, total = await engagement.contacts_for(session, tenant_id=principal.tenant_id, customer_id=customer_id, q=q,
+                                                    page=page, page_size=page_size)
         return {"items": [{"id": c.id, "customer_id": c.customer_id, "name": c.name, "email": c.email, "phone": c.phone, "role": c.role}
-                          for c in rows]}
+                          for c in rows], "total": total, "page": page, "page_size": page_size}
     return await _read(request, action)
 
 

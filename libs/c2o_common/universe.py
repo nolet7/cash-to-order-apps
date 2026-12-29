@@ -6,7 +6,7 @@ as-of date and occupy ID ranges that do not overlap the golden records, so each 
 its own slice from the same universe. All names and amounts are synthetic.
 """
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -112,14 +112,65 @@ _GENERATED_PRODUCTS = (
 )
 
 
-def all_products() -> tuple[ProductRecord, ...]:
+# Full profile sizes (mandate section 13). The light profile keeps the values above, so existing identifiers and
+# records do not change. Full-profile extras use ranges that do not overlap the light records.
+FULL_CUSTOMER_EXTRA = 248          # CUST-2007 .. CUST-2254, giving 250 customers with the golden two
+FULL_PRODUCT_EXTRA = 150 - len(GOLDEN_PRODUCTS) - len(_GENERATED_PRODUCTS)   # 150 products in total
+FULL_ORDER_COUNT = 5000 - len(GOLDEN_ORDERS)   # generated orders, so that all orders together total 5,000
+FULL_SUPPLIER_COUNT = 50
+FULL_PURCHASE_ORDER_COUNT = 1000
+_NAME_PREFIXES = ("Harbor", "Northgate", "Riverside", "Summit", "Cedar", "Bluewater", "Lakeshore", "Prairie", "Ironbridge",
+                  "Maple", "Eastfield", "Redwood")
+_NAME_SUFFIXES = ("Bakery", "Beverages", "Confectionery", "Dairy", "Snacks", "Food Partners", "Packaging", "Ingredients",
+                  "Candy", "Grocers", "Foods", "Brands", "Farms", "Kitchens", "Supply", "Mills", "Distributors",
+                  "Provisions", "Pantry", "Cooperative", "Works")
+_SUPPLIER_STEMS = ("Crown Sugar Refinery", "Meridian Starch", "Coastal Salt Works", "Granite Packaging", "Pinecrest Chemicals",
+                   "Atlas Polymer", "Cascade Flour", "Lighthouse Ingredients", "Orchard Glucose", "Sterling Sacks")
+_GRADES = ("Standard", "Premium", "Organic", "Kosher", "Low-sodium", "Export")
+_PRODUCT_FAMILIES = (
+    ("FG-GLUCOSE", "Food-grade glucose syrup, {size} kg", "kg", "ingredient", ("10", "25", "50")),
+    ("FG-MALTO", "Food-grade maltodextrin, {size} kg", "kg", "ingredient", ("10", "20", "25")),
+    ("FG-CITRIC", "Food-grade citric acid, {size} kg", "kg", "ingredient", ("5", "10", "25")),
+    ("FG-LECITHIN", "Food-grade lecithin, {size} kg", "kg", "ingredient", ("5", "10")),
+    ("PACK-SACK", "Printed sugar sack, {size} lb", "EA", "packaging", ("25", "50", "100")),
+    ("PACK-CARTON", "Corrugated carton, size {size}", "EA", "packaging", ("A", "B", "C", "D", "E")),
+    ("PACK-TAPE", "Packing tape roll, {size} m", "EA", "packaging", ("50", "100", "150")),
+    ("SUG-IND", "Industrial sugar, {size} kg", "kg", "sugar", ("25", "50", "1000")),
+    ("SUG-REF", "Refined sugar, {size} kg", "kg", "sugar", ("1", "2", "5", "50")),
+    ("SUG-RAW", "Raw sugar, {size} kg", "kg", "sugar", ("25", "50")),
+)
+
+
+def _customer_name(index: int) -> str:
+    if index < len(_GENERATED_CUSTOMER_NAMES):
+        return _GENERATED_CUSTOMER_NAMES[index]
+    return f"{_NAME_PREFIXES[index % len(_NAME_PREFIXES)]} {_NAME_SUFFIXES[(index // len(_NAME_PREFIXES)) % len(_NAME_SUFFIXES)]}"
+
+
+def _full_products() -> tuple[ProductRecord, ...]:
+    """Deterministic family-by-size catalogue. The first light SKUs are kept as they are."""
+    rng = random.Random(SEED + 3)
+    extra = []
+    for family, pattern, uom, category, sizes in _PRODUCT_FAMILIES:
+        for size in sizes:
+            for grade in _GRADES:
+                sku = f"{family}-{size}-{grade[:3].upper()}"
+                base = Decimal(rng.randint(40, 2400)) / Decimal(100)
+                extra.append(ProductRecord(sku, f"{grade} " + pattern.format(size=size).lower(), uom, base.quantize(PRICE_PLACES), category))
+    return tuple(extra[:FULL_PRODUCT_EXTRA])
+
+
+def all_products(full: bool = False) -> tuple[ProductRecord, ...]:
+    if full:
+        return GOLDEN_PRODUCTS + _GENERATED_PRODUCTS + _full_products()
     return GOLDEN_PRODUCTS + _GENERATED_PRODUCTS
 
 
 def all_customers(extra: int = 10) -> tuple[CustomerRecord, ...]:
     rng = random.Random(SEED)
     generated = []
-    for index, name in enumerate(_GENERATED_CUSTOMER_NAMES[:extra]):
+    for index in range(extra):
+        name = _customer_name(index)
         segment = rng.choice(["standard", "standard", "priority"])
         generated.append(
             CustomerRecord(
@@ -135,12 +186,16 @@ def all_customers(extra: int = 10) -> tuple[CustomerRecord, ...]:
     return GOLDEN_CUSTOMERS + tuple(generated)
 
 
-def generated_orders(customers: tuple[CustomerRecord, ...] = None) -> tuple[OrderRecord, ...]:
-    """Deterministic order history over the 24 months before AS_OF."""
+BILLABLE = ("confirmed", "processing", "fulfilled")
+
+
+def generated_orders(customers: tuple[CustomerRecord, ...] = None, count: int = GENERATED_ORDER_COUNT,
+                     products_list: tuple[ProductRecord, ...] = None, min_billable: int = 0) -> tuple[OrderRecord, ...]:
+    """Deterministic order history over the 24 months before AS_OF. ``count`` sets how many are generated."""
     customers = customers or all_customers()
-    products = {product.sku: product for product in all_products()}
+    products = {product.sku: product for product in (products_list or all_products())}
     rng = random.Random(SEED + 1)
-    created_dates = sorted(AS_OF - timedelta(days=rng.randint(1, 730)) for _ in range(GENERATED_ORDER_COUNT))
+    created_dates = sorted(AS_OF - timedelta(days=rng.randint(1, 730)) for _ in range(count))
     orders = []
     for index, created in enumerate(created_dates):
         customer = rng.choice(customers)
@@ -167,6 +222,14 @@ def generated_orders(customers: tuple[CustomerRecord, ...] = None) -> tuple[Orde
                 lines=tuple(lines),
             )
         )
+    # Full profile only: cancelled orders are re-opened as fulfilled, in order, until enough orders can be invoiced.
+    billable = sum(1 for order in orders if order.status in BILLABLE)
+    for index, order in enumerate(orders):
+        if billable >= min_billable:
+            break
+        if order.status == "cancelled":
+            orders[index] = replace(order, status="fulfilled")
+            billable += 1
     return tuple(orders)
 
 

@@ -86,18 +86,18 @@ Each suite ran on a freshly recreated PostgreSQL test database (`docker compose 
 
 | Check | Command | Result |
 |---|---|---|
-| ERP suite | `erp-tests` | 74 passed |
-| WMS suite | `wms-tests` | 41 passed |
-| TMS suite | `tms-tests` | 26 passed |
-| CRM suite | `crm-tests` | 28 passed |
-| Knowledge suite | `knowledge-tests` | 27 passed |
-| Analytics suite | `analytics-tests` | 21 passed |
-| EDI suite | `edi-tests` | 28 passed |
-| Browser suite (seven applications) | `npx playwright test --workers=2` in a scratch copy of `e2e/` against the running containers | 21 passed |
+| ERP suite | `erp-tests` | 75 passed (includes the full-profile volume test) |
+| WMS suite | `wms-tests` | 41 passed (rerun after the shared universe changed) |
+| TMS suite | `tms-tests` | 27 passed (includes the full-profile volume test) |
+| CRM suite | `crm-tests` | 29 passed (includes the full-profile volume test and contacts paging) |
+| Knowledge suite | `knowledge-tests` | 27 passed (rerun after the shared universe changed) |
+| Analytics suite | `analytics-tests` | 21 passed (rerun after the shared universe changed) |
+| EDI suite | `edi-tests` | 29 passed (includes the full-profile volume test) |
+| Browser suite (seven applications) | `npx playwright test --workers=2` in a scratch copy of `e2e/` against the rebuilt containers | 21 passed |
 | Frontend builds | `npm run build -w @lsk/<app>-ui` for all seven | all exit 0 |
 | Readiness, all seven, after full rebuild | `curl http://localhost:<port>/readyz` | 200 on 8101 to 8107 |
 | Read-only sample requests | script run against the live services | all 27 return 200 after correction (see notes) |
-| Measured record counts | live APIs | recorded in `docs/handover/LIMITATIONS.md` |
+| Full profile, live | separate compose project with `SEED_PROFILE=full` and fresh volumes; counts read through the APIs | mandated volumes met; see LIMITATIONS |
 
 Notes on the run:
 - The shared library tests (27) run as a separate pytest step in the ERP test container and are reported separately from the
@@ -109,23 +109,16 @@ Notes on the run:
   that document (the sample now uses a customer service representative, which returns 200), and an Analytics forecast for
   a SKU with no history (the sample now uses `SKU-001`, which returns 200).
 
-Restart persistence (run in this pass, before the documentation commit):
-- Recorded 23 totals through the live APIs (ERP sales orders, customers, invoices, quotations, refunds, backorders; WMS bins,
-  receipts, transfers, replenishment tasks; TMS shipments, vehicles, drivers, exceptions; CRM cases, customers,
-  opportunities; Knowledge documents; Analytics datasets, models, jobs; EDI transactions, dashboard).
-- `docker compose restart` (all seven applications and databases), each back to readyz 200.
-- Totals after the restart: 0 differences from the totals before it.
+Restart persistence and independent operation (run on the commit `275142c`, before the seed-profile change):
+- Restart: 23 totals read through the live APIs before `docker compose restart`, identical after it; all seven applications
+  back to readyz 200. Independence: each application started alone with its own database reached readyz 200 in turn.
+- These two checks predate the full seed profile. They must be run again on the final commit before any tag.
 
-Independent operation (run in this pass):
-- `docker compose stop` stopped every service of the main compose project. Three containers from the test compose project
-  (`c2o-erp-test-analytics-db-1` and two others) were still running; they are test databases, not business services.
-- Each application was then started alone with its own database (`docker compose up -d <app> <app>-db`): readyz 200 for
-  ERP, WMS, TMS, CRM, Knowledge, Analytics and EDI in turn. Each run had two services running (the application and its
-  database).
-- All services were restored with `docker compose up -d`.
+Full seed profile (run in this pass): the mandated volumes were read through the live APIs from a separate full-profile
+stack. Details and limits are in `docs/handover/LIMITATIONS.md`.
 
-Still open before any tag: the full seed profile (not built; see LIMITATIONS), and the three deviations waiting for a decision
-(MinIO, PySpark, MLflow).
+Still open before any tag: the MinIO, PySpark and MLflow decisions, the sixteen scenarios' seeding (five present), and the
+audit's before and after values (not built).
 
 ## ERP finance and procurement (commit 65e91a4)
 

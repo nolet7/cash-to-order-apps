@@ -13,6 +13,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from c2o_common import universe
+from c2o_common.persistence import insert_rows
 from crm.models import Case, CaseEvent, CompensationRequest, Contact, Customer, Interaction
 
 GOLDEN_CONTACTS = {"CUST-2005": "operations@example.invalid", "CUST-2006": "support@example.invalid"}
@@ -26,9 +27,9 @@ SLA_HOURS = {"high": 4, "medium": 24, "low": 72}
 PRIORITIES = ("low", "medium", "high")
 
 
-async def seed_service_universe(session: AsyncSession, tenant_id: str) -> dict[str, int]:
+async def seed_service_universe(session: AsyncSession, tenant_id: str, profile: str = "light") -> dict[str, int]:
     rng = random.Random(universe.SEED + 4)
-    customers = universe.all_customers()
+    customers = universe.all_customers(extra=universe.FULL_CUSTOMER_EXTRA) if profile == "full" else universe.all_customers()
     as_of = datetime.combine(universe.AS_OF, time(12, 0), tzinfo=timezone.utc)
     billable = [o for o in universe.generated_orders(customers) if o.status in ("confirmed", "processing", "fulfilled")]
 
@@ -116,6 +117,23 @@ async def seed_service_universe(session: AsyncSession, tenant_id: str) -> dict[s
     existing_i = await session.scalar(text("SELECT COUNT(*) FROM interactions WHERE tenant_id = :t"), {"t": tenant_id})
     if not existing_i:
         await session.execute(insert(Interaction).values(interaction_rows))
+
+    if profile == "full":
+        from c2o_common import profile as full_profile
+
+        full_orders = universe.GOLDEN_ORDERS + universe.generated_orders(
+            customers, count=universe.FULL_ORDER_COUNT, products_list=universe.all_products(full=True),
+            min_billable=4000 - len(universe.GOLDEN_INVOICES))
+        orders_by_customer: dict[str, list[str]] = {}
+        for order in full_orders:
+            orders_by_customer.setdefault(order.customer_id, []).append(order.id)
+        full_contacts = full_profile.contacts([c.id for c in customers])
+        await insert_rows(session, Contact, [dict(tenant_id=tenant_id, **row) for row in full_contacts], on_conflict_index=["id"])
+        full_cases = full_profile.cases([c.id for c in customers], orders_by_customer)
+        await insert_rows(session, Case, [dict(tenant_id=tenant_id, **row) for row in full_cases], on_conflict_index=["id"])
+        full_events = [dict(tenant_id=tenant_id, case_id=row["id"], event_type="opened", detail=row["subject"], actor="seed",
+                            correlation_id="seed-cases", created_at=row["opened_at"]) for row in full_cases]
+        await insert_rows(session, CaseEvent, full_events)
 
     await session.execute(text("SELECT setval('case_seq', GREATEST(nextval('case_seq') - 1, 7100))"))
     return {"customers": len(customer_rows), "contacts": len(contact_rows), "cases": len(case_rows),

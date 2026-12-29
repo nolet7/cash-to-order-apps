@@ -11,6 +11,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from c2o_common import universe
+from c2o_common.persistence import insert_rows
 from edi import documents, x12
 from edi.models import EdiTransaction, TradingPartner
 from edi.service import FUNCTIONAL, SENDER
@@ -26,7 +27,7 @@ async def _sequence(session: AsyncSession, name: str) -> int:
     return (await session.execute(text(f"SELECT nextval('{name}')"))).scalar_one()
 
 
-async def seed_edi(session: AsyncSession, tenant_id: str) -> dict[str, int]:
+async def seed_edi(session: AsyncSession, tenant_id: str, profile: str = "light") -> dict[str, int]:
     existing = (await session.execute(select(TradingPartner.id).where(TradingPartner.tenant_id == tenant_id))).scalars().all()
     if existing:
         return {"partners": 0, "transactions": 0}
@@ -77,4 +78,18 @@ async def seed_edi(session: AsyncSession, tenant_id: str) -> dict[str, int]:
             raw=raw, created_at=when, updated_at=when,
         ))
     await session.flush()
-    return {"partners": len(PARTNERS), "transactions": 2 + len(generated)}
+    full_count = 0
+    if profile == "full":
+        from c2o_common import profile as full_profile
+
+        customers = universe.all_customers(extra=universe.FULL_CUSTOMER_EXTRA)
+        products = universe.all_products(full=True)
+        generated_full = universe.generated_orders(customers, count=universe.FULL_ORDER_COUNT, products_list=products,
+                                                   min_billable=4000 - len(universe.GOLDEN_INVOICES))
+        order_ids = [o.id for o in universe.GOLDEN_ORDERS] + [o.id for o in generated_full]
+        invoice_ids = [i.id for i in universe.GOLDEN_INVOICES] + [i.id for i in universe.generated_invoices(generated_full, customers)]
+        rows = full_profile.edi_transactions(order_ids, invoice_ids, [p[0] for p in PARTNERS],
+                                             count=10000 - (2 + len(generated)))
+        await insert_rows(session, EdiTransaction, [dict(tenant_id=tenant_id, **row) for row in rows], on_conflict_index=["public_id"])
+        full_count = len(rows)
+    return {"partners": len(PARTNERS), "transactions": 2 + len(generated) + full_count}

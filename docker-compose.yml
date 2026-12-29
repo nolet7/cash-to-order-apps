@@ -21,7 +21,7 @@ x-app-defaults: &app
   restart: unless-stopped
   environment: &app-env
     RUN_MIGRATIONS: "true"
-    SEED_PROFILE: light
+    SEED_PROFILE: ${SEED_PROFILE:-light}
     SEED_TENANT: lsk-us
     DEMO_PASSWORD: dev-only-password
     WEBHOOK_DISPATCH: "true"
