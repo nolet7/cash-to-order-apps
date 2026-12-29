@@ -76,6 +76,6 @@ async def seed_knowledge(session: AsyncSession, tenant_id: str) -> dict[str, int
         if document_id in existing:
             continue
         await create_document(session, tenant_id=tenant_id, document_id=document_id, title=title, kind=kind, version=version,
-                              allowed_roles=roles, content=content, actor="seed")
+                              allowed_roles=roles, content=content, actor="seed", status="published")
         added += 1
     return {"documents_added": added, "documents_total": len(GOLDEN) + len(GENERATED)}

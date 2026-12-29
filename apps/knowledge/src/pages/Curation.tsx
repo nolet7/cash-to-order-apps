@@ -70,7 +70,7 @@ export function CurationPage() {
     setMessage(null);
     curate.create.mutate(
       { id: newId.trim(), title: newTitle.trim(), kind: newKind, allowed_roles: newRoles, content: newContent.trim() },
-      { ...report(`Document ${newId.trim()} published at version 1.0. It is indexed for retrieval.`) },
+      { ...report(`Document ${newId.trim()} saved as a draft at version 1.0. Publish it to make it searchable.`) },
     );
   }
 
@@ -79,19 +79,19 @@ export function CurationPage() {
     setMessage(null);
     curate.revise.mutate(
       { id: loadedId, body: { title: editTitle.trim(), allowed_roles: editRoles, content: editContent.trim() } },
-      { ...report(`${loadedId} revised. Its previous passages are no longer retrievable.`) },
+      { ...report(`${loadedId} revised. The new version is in effect.`) },
     );
   }
 
   return (
     <>
       <PageHeader title="Curation">
-        Publish and revise controlled documents. Each revision creates a new version and re-indexes its passages. Retired documents leave the library and search.
+        Create drafts, publish them, and revise published documents. Each revision creates a new version. Archived documents stay in history but leave search.
       </PageHeader>
       {message && <Notice tone={message.tone === "error" ? "error" : "success"}>{message.text}</Notice>}
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <Panel title="Publish a new document">
+        <Panel title="Create a draft document">
           <form onSubmit={submitCreate} className="space-y-2">
             <Field label="Document ID" hint="For example SOP-RETURN-015">
               <input className={inputClass} required pattern="^[A-Z]{2,6}-[A-Z0-9-]{2,30}$" value={newId} onChange={(e) => setNewId(e.target.value)} />
@@ -130,11 +130,19 @@ export function CurationPage() {
                 <Button type="submit" disabled={curate.revise.isPending || editRoles.length === 0}>Publish new version</Button>
                 <Button
                   type="button"
-                  variant="danger"
-                  disabled={curate.retire.isPending || current.data.status !== "active"}
-                  onClick={() => curate.retire.mutate(current.data!.id, report(`${current.data!.id} retired. It no longer appears in the library or in answers.`))}
+                  variant="secondary"
+                  disabled={curate.publish.isPending || current.data.status !== "draft"}
+                  onClick={() => curate.publish.mutate(current.data!.id, report(`${current.data!.id} published. It is now searchable by its allowed roles.`))}
                 >
-                  Retire document
+                  Publish draft
+                </Button>
+                <Button
+                  type="button"
+                  variant="danger"
+                  disabled={curate.archive.isPending || current.data.status !== "published"}
+                  onClick={() => curate.archive.mutate(current.data!.id, report(`${current.data!.id} archived. It no longer appears in search.`))}
+                >
+                  Archive document
                 </Button>
               </div>
             </form>

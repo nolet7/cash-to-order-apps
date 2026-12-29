@@ -41,8 +41,8 @@ def _mapped(principal: Principal, legacy_role: str) -> frozenset[str]:
 async def legacy_documents(session: SessionDep, principal: Annotated[Principal, Depends(require_roles(*SEARCH_ROLES))],
                            role: Literal["customer_service", "commercial_manager", "operations"]) -> list[dict]:
     mapped = _mapped(principal, role)
-    rows, _ = await service.list_documents(session, tenant_id=principal.tenant_id, roles=mapped, curator=False, kind=None, q=None,
-                                           page=1, page_size=100)
+    rows, _ = await service.list_documents(session, tenant_id=principal.tenant_id, roles=mapped, curator=False, kind=None,
+                                           status=None, q=None, page=1, page_size=100)
     return [{"id": d.id, "title": d.title, "version": d.version} for d in rows]
 
 
@@ -57,4 +57,4 @@ async def legacy_search(payload: LegacySearchIn, request: Request, principal: An
             document = await session.get(Document, hit["document_id"])
             results.append({"document_id": hit["document_id"], "title": hit["title"], "version": hit["version"],
                             "excerpt": document.content, "score": hit["score"], "citation": hit["citation"]})
-    return {"retrieval_type": service.RETRIEVAL_METHOD, "results": results}
+    return {"retrieval_type": service.SEARCH_METHOD, "results": results}

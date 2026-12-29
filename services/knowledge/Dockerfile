@@ -21,6 +21,7 @@ RUN pip install --no-cache-dir -r /srv/services/knowledge/requirements.txt
 COPY services/knowledge/ /srv/services/knowledge/
 COPY --from=web /src/apps/knowledge/dist /srv/services/knowledge/static
 WORKDIR /srv/services/knowledge
+RUN mkdir -p /data && chown -R app:app /data
 USER app
 EXPOSE 8105
 CMD ["uvicorn", "knowledge.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8105"]

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 import pytest
 from pydantic import ValidationError
 
-from c2o_common.events import EVENT_TYPES, EventEnvelope
+from c2o_common.events import EVENT_TYPE_PATTERN, EventEnvelope
 from c2o_common.logs import JsonFormatter
 
 
@@ -41,9 +41,9 @@ def test_sensitive_fields_and_bearer_text_are_redacted(captured):
     assert "hunter2" not in line and "s3cr3t" not in line
 
 
-def test_known_event_types_match_the_mandate_list():
-    assert len(EVENT_TYPES) == 22
-    assert "compensation.executed" in EVENT_TYPES
+def test_event_type_must_be_namespaced_lowercase():
+    assert EVENT_TYPE_PATTERN.match("document.published")
+    assert not EVENT_TYPE_PATTERN.match("Bad Type")
 
 
 def _envelope(**overrides):
@@ -66,9 +66,9 @@ def test_valid_envelope_is_accepted():
     assert envelope.event_id is not None
 
 
-def test_unknown_event_type_is_rejected():
+def test_malformed_event_type_is_rejected():
     with pytest.raises(ValidationError):
-        EventEnvelope(**_envelope(event_type="sales_order.teleported"))
+        EventEnvelope(**_envelope(event_type="teleported"))
 
 
 def test_unexpected_fields_are_rejected():

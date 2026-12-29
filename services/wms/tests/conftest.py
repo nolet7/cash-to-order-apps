@@ -1,5 +1,7 @@
 """Shared fixtures. Every test runs against a real PostgreSQL database named by DATABASE_URL."""
 import os
+import tempfile
+from pathlib import Path
 import time
 
 import jwt
@@ -26,7 +28,7 @@ TEST_SKU = "TEST-PACK"
 TEST_WAREHOUSES = ("WH-FL-01", "WH-TX-02", "WH-OH-03", "WH-CA-04", "WH-NY-05")
 TRUNCATE_SQL = (
     "TRUNCATE stock_movements, fulfilment_lines, fulfilment_orders, stock_balances, items, warehouses, "
-    "outbox_events, processed_events RESTART IDENTITY CASCADE"
+    "outbox_events, processed_events, webhook_deliveries, webhook_subscriptions, app_users RESTART IDENTITY CASCADE"
 )
 
 
@@ -81,44 +83,17 @@ def session_factory(engine):
     return async_sessionmaker(engine, expire_on_commit=False)
 
 
-class FakeErp:
-    """Stands in for the ERP API. Tests set the orders they want the WMS to see."""
-
-    def __init__(self):
-        self.orders: dict[str, dict] = {}
-        self.unavailable = False
-
-    def add(self, order_id: str, status: str, *lines: tuple[str, int]) -> None:
-        self.orders[order_id] = {
-            "id": order_id,
-            "status": status,
-            "lines": [{"line_no": n, "product_sku": sku, "quantity": qty} for n, (sku, qty) in enumerate(lines, start=1)],
-        }
-
-    async def sales_order(self, order_id: str):
-        from wms.erp_client import ErpUnavailable
-
-        if self.unavailable:
-            raise ErpUnavailable("ERP did not respond")
-        return self.orders.get(order_id)
-
-
 @pytest.fixture
-def erp():
-    return FakeErp()
-
-
-@pytest.fixture
-def make_app(signing_key, erp):
+def make_app(signing_key):
     def build(engine=None):
         settings = Settings(
-            database_url=DATABASE_URL, jwt_issuer=ISSUER, jwt_audience=AUDIENCE, jwks_url="http://unused.test/certs",
-            erp_url="http://erp.test", erp_token_url=None, erp_client_id=None, erp_client_secret=None,
+            database_url=DATABASE_URL, jwt_issuer=ISSUER, jwt_audience=AUDIENCE,
+            signing_key_path=Path(tempfile.gettempdir()) / "wms-test-signing.pem", webhook_dispatch=False,
             run_migrations=False,
         )
         verifier = JwtVerifier(issuer=ISSUER, audience=AUDIENCE,
                                key_resolver=static_key_resolver({KID: signing_key.public_key()}))
-        return create_app(settings, verifier=verifier, engine=engine, erp_client=erp)
+        return create_app(settings, verifier=verifier, engine=engine)
 
     return build
 

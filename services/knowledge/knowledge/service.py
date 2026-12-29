@@ -1,22 +1,26 @@
-"""Controlled document library and role-filtered retrieval. Callers own the transaction and commit it.
+"""Controlled document library with conventional keyword search. Callers own the transaction and commit it.
 
-Access is decided by the document's allowed roles, and the search query filters on them before ranking, so
-a passage the caller cannot read never reaches the ranking step, let alone the response. A document the
-caller cannot read reports as not found, so its existence is not revealed.
+Lifecycle: a document is created as a draft, published (searchable, readable by its allowed roles), and archived
+(kept for history, no longer searchable). Every revision creates a new version. Changes write outbox events for the
+application's webhooks.
+
+Access is decided by the document's allowed roles, and the search query filters on them in SQL before ranking, so a
+document the caller cannot read never reaches the ranking step. A document the caller cannot read reports as not
+found, so its existence is not revealed.
 """
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import and_, func, or_, select, text
+from sqlalchemy import String, and_, bindparam, func, or_, select, text
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from knowledge.embedding import chunk, embed, to_pgvector, tokens
+from c2o_common.events import EventEnvelope
+from c2o_common.persistence import enqueue
 from knowledge.models import Document, DocumentVersion, QueryLog
 
-MIN_SCORE = 0.05
-ANSWER_COVERAGE = 0.5
 MAX_TOP_K = 10
-RETRIEVAL_METHOD = "hashed_term_cosine_pgvector"
+SEARCH_METHOD = "postgres_full_text"
 
 
 class DomainError(Exception):
@@ -36,44 +40,30 @@ def visible_to(roles: frozenset[str]):
     return Document.allowed_roles.overlap(sorted(roles))
 
 
+def _event(session: AsyncSession, tenant_id: str, event_type: str, document: Document) -> None:
+    enqueue(session, EventEnvelope(
+        event_type=event_type, correlation_id=f"doc-{document.id}-{document.version}".ljust(8, "0")[:100],
+        idempotency_key=f"{event_type}:{document.id}:{document.version}:{document.status}",
+        occurred_at=_now(), source="knowledge", tenant_id=tenant_id,
+        payload={"document_id": document.id, "version": document.version, "status": document.status, "kind": document.kind},
+    ))
+
+
 async def _document(session: AsyncSession, tenant_id: str, document_id: str) -> Document | None:
     return (await session.execute(select(Document).where(Document.id == document_id, Document.tenant_id == tenant_id))).scalar_one_or_none()
 
 
-async def _index(session: AsyncSession, tenant_id: str, document: Document) -> None:
-    """Replace the document's passages and vectors. A retired document keeps no passages."""
-    await session.execute(text("DELETE FROM chunks WHERE document_id = :document_id"), {"document_id": document.id})
-    if document.status != "active":
-        return
-    for ordinal, passage in enumerate(chunk(document.content)):
-        await session.execute(
-            text(
-                "INSERT INTO chunks (tenant_id, document_id, document_version, ordinal, text, allowed_roles, embedding) "
-                "VALUES (:tenant_id, :document_id, :document_version, :ordinal, :passage, "
-                "CAST(:allowed_roles AS varchar[]), CAST(:embedding AS vector))"
-            ),
-            {
-                "tenant_id": tenant_id,
-                "document_id": document.id,
-                "document_version": document.version,
-                "ordinal": ordinal,
-                "passage": passage,
-                "allowed_roles": list(document.allowed_roles),
-                "embedding": to_pgvector(embed(passage)),
-            },
-        )
-
-
 async def create_document(session: AsyncSession, *, tenant_id: str, document_id: str, title: str, kind: str, version: str = "1.0",
-                          allowed_roles: list[str], content: str, actor: str) -> Document:
+                          allowed_roles: list[str], content: str, actor: str, status: str = "draft") -> Document:
     if await _document(session, tenant_id, document_id) is not None:
         raise DomainError(409, "document_exists", "A document with this ID already exists")
+    now = _now()
     document = Document(id=document_id, tenant_id=tenant_id, title=title, kind=kind, version=version,
-                        allowed_roles=sorted(set(allowed_roles)), content=content, status="active", updated_by=actor, updated_at=_now())
+                        allowed_roles=sorted(set(allowed_roles)), content=content, status=status, updated_by=actor, updated_at=now)
     session.add(document)
-    session.add(DocumentVersion(tenant_id=tenant_id, document_id=document_id, version=version, content=content, changed_by=actor, changed_at=_now()))
+    session.add(DocumentVersion(tenant_id=tenant_id, document_id=document_id, version=version, content=content, changed_by=actor, changed_at=now))
     await session.flush()
-    await _index(session, tenant_id, document)
+    _event(session, tenant_id, "document.created", document)
     await session.flush()
     return document
 
@@ -83,8 +73,8 @@ async def revise_document(session: AsyncSession, *, tenant_id: str, document_id:
     document = await _document(session, tenant_id, document_id)
     if document is None:
         raise DomainError(404, "document_not_found", "Document not found")
-    if document.status != "active":
-        raise DomainError(409, "document_retired", "A retired document cannot be revised")
+    if document.status == "archived":
+        raise DomainError(409, "document_archived", "An archived document cannot be revised")
     major, minor = document.version.split(".")
     document.version = f"{major}.{int(minor) + 1}"
     document.title = title
@@ -92,31 +82,48 @@ async def revise_document(session: AsyncSession, *, tenant_id: str, document_id:
     document.content = content
     document.updated_by = actor
     document.updated_at = _now()
-    session.add(DocumentVersion(tenant_id=tenant_id, document_id=document_id, version=document.version, content=content, changed_by=actor, changed_at=_now()))
+    session.add(DocumentVersion(tenant_id=tenant_id, document_id=document_id, version=document.version, content=content,
+                                changed_by=actor, changed_at=_now()))
     await session.flush()
-    await _index(session, tenant_id, document)
+    _event(session, tenant_id, "document.updated", document)
     await session.flush()
     return document
 
 
-async def retire_document(session: AsyncSession, *, tenant_id: str, document_id: str, actor: str) -> Document:
+async def _transition(session: AsyncSession, *, tenant_id: str, document_id: str, allowed_from: tuple[str, ...], to: str,
+                      actor: str, event_type: str) -> Document:
     document = await _document(session, tenant_id, document_id)
     if document is None:
         raise DomainError(404, "document_not_found", "Document not found")
-    document.status = "retired"
+    if document.status not in allowed_from:
+        raise DomainError(409, "invalid_transition", f"A {document.status} document cannot move to {to}")
+    document.status = to
     document.updated_by = actor
     document.updated_at = _now()
     await session.flush()
-    await _index(session, tenant_id, document)
+    _event(session, tenant_id, event_type, document)
     await session.flush()
     return document
 
 
+async def publish_document(session: AsyncSession, *, tenant_id: str, document_id: str, actor: str) -> Document:
+    return await _transition(session, tenant_id=tenant_id, document_id=document_id, allowed_from=("draft",), to="published",
+                             actor=actor, event_type="document.published")
+
+
+async def archive_document(session: AsyncSession, *, tenant_id: str, document_id: str, actor: str) -> Document:
+    return await _transition(session, tenant_id=tenant_id, document_id=document_id, allowed_from=("published",), to="archived",
+                             actor=actor, event_type="document.archived")
+
+
 async def list_documents(session: AsyncSession, *, tenant_id: str, roles: frozenset[str], curator: bool, kind: str | None,
-                         q: str | None, page: int, page_size: int) -> tuple[list[Document], int]:
-    conditions: list[Any] = [Document.tenant_id == tenant_id, Document.status == "active"]
+                         status: str | None, q: str | None, page: int, page_size: int) -> tuple[list[Document], int]:
+    conditions: list[Any] = [Document.tenant_id == tenant_id]
     if not curator:
+        conditions.append(Document.status == "published")
         conditions.append(visible_to(roles))
+    elif status:
+        conditions.append(Document.status == status)
     if kind:
         conditions.append(Document.kind == kind)
     if q:
@@ -132,6 +139,7 @@ async def read_document(session: AsyncSession, *, tenant_id: str, roles: frozens
                         document_id: str) -> tuple[Document, list[DocumentVersion]]:
     conditions: list[Any] = [Document.id == document_id, Document.tenant_id == tenant_id]
     if not curator:
+        conditions.append(Document.status == "published")
         conditions.append(visible_to(roles))
     document = (await session.execute(select(Document).where(and_(*conditions)))).scalar_one_or_none()
     if document is None:
@@ -141,66 +149,25 @@ async def read_document(session: AsyncSession, *, tenant_id: str, roles: frozens
     return document, versions
 
 
+SEARCH_SQL = text(
+    "SELECT d.id AS document_id, d.title, d.kind, d.version, "
+    "ts_headline('english', d.content, q, 'MaxFragments=2, MaxWords=30, MinWords=8') AS excerpt, "
+    "ts_rank(d.search_vector, q) AS score "
+    "FROM documents d, websearch_to_tsquery('english', :query) AS q "
+    "WHERE d.tenant_id = :tenant_id AND d.status = 'published' AND d.allowed_roles && :roles "
+    "AND d.search_vector @@ q ORDER BY score DESC, d.id LIMIT :limit"
+).bindparams(bindparam("roles", type_=ARRAY(String(60))))
+
+
 async def search(session: AsyncSession, *, tenant_id: str, roles: frozenset[str], actor: str, query: str, top_k: int) -> list[dict]:
-    if not tokens(query):
-        raise DomainError(422, "query_has_no_terms", "Use at least one meaningful word in the question")
     top_k = max(1, min(top_k, MAX_TOP_K))
-    vector = to_pgvector(embed(query))
-    rows = (await session.execute(
-        text(
-            "SELECT c.document_id, c.document_version, c.text, d.title, d.kind, "
-            "1 - (c.embedding <=> CAST(:vector AS vector)) AS score "
-            "FROM chunks c JOIN documents d ON d.id = c.document_id "
-            "WHERE c.tenant_id = :tenant_id AND d.status = 'active' "
-            "AND c.allowed_roles && CAST(:roles AS varchar[]) "
-            "ORDER BY c.embedding <=> CAST(:vector AS vector) LIMIT :candidates"
-        ),
-        {"vector": vector, "tenant_id": tenant_id, "roles": sorted(roles), "candidates": top_k * 8},
-    )).all()
-    question_terms = set(tokens(query))
-    scored = []
-    for row in rows:
-        shared = question_terms & set(tokens(row.text))
-        # Hashed vectors can collide, so a passage must share a real term with the question. The final score
-        # blends cosine similarity with coverage (share of the question's terms the passage contains), because
-        # cosine alone favours short passages that repeat one word.
-        if not shared:
-            continue
-        combined = 0.5 * float(row.score) + 0.5 * len(shared) / len(question_terms)
-        if combined < MIN_SCORE:
-            continue
-        scored.append((combined, row))
-    scored.sort(key=lambda item: item[0], reverse=True)
-    best: dict[str, dict] = {}
-    for combined, row in scored:
-        if row.document_id in best:
-            continue
-        best[row.document_id] = {
-            "document_id": row.document_id, "title": row.title, "kind": row.kind, "version": row.document_version,
-            "excerpt": row.text, "score": round(combined, 4), "citation": f"{row.document_id}@{row.document_version}",
-        }
-    results = list(best.values())[:top_k]
+    rows = (await session.execute(SEARCH_SQL, {"query": query, "tenant_id": tenant_id, "roles": sorted(roles), "limit": top_k})).all()
+    results = [{"document_id": r.document_id, "title": r.title, "kind": r.kind, "version": r.version, "excerpt": r.excerpt,
+                "score": round(float(r.score), 4), "citation": f"{r.document_id}@{r.version}"} for r in rows]
     session.add(QueryLog(tenant_id=tenant_id, actor=actor, roles=",".join(sorted(roles))[:400], query=query[:1000],
                          hit_document_ids=[r["document_id"] for r in results], created_at=_now()))
     await session.flush()
     return results
-
-
-async def ask(session: AsyncSession, *, tenant_id: str, roles: frozenset[str], actor: str, question: str) -> dict:
-    """Extractive answer: the best passage the caller may read, with its citation. Nothing is generated."""
-    results = await search(session, tenant_id=tenant_id, roles=roles, actor=actor, query=question, top_k=3)
-    refusal = {"answer": None, "method": "extractive", "message": "No document you can read clearly answers this question.", "citations": []}
-    if not results:
-        return refusal
-    question_terms = set(tokens(question))
-    if len(question_terms & set(tokens(results[0]["excerpt"]))) / len(question_terms) < ANSWER_COVERAGE:
-        return refusal
-    return {
-        "answer": results[0]["excerpt"],
-        "method": "extractive",
-        "message": None,
-        "citations": [{"document_id": r["document_id"], "title": r["title"], "citation": r["citation"], "score": r["score"]} for r in results],
-    }
 
 
 async def query_log(session: AsyncSession, *, tenant_id: str, page: int, page_size: int) -> tuple[list[QueryLog], int]:

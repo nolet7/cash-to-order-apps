@@ -100,7 +100,6 @@ export function FulfilmentDetailPage() {
             <KeyValues
               items={[
                 ["Warehouse", order.warehouse_id],
-                ["ERP status when released", order.erp_status_at_release],
                 ["Released by", order.released_by ?? "—"],
                 ["Released", formatDateTime(order.created_at)],
                 ["Dispatched", order.dispatched_at ? `${formatDateTime(order.dispatched_at)} by ${order.dispatched_by}` : "Not yet"],

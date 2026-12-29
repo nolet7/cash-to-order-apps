@@ -5,7 +5,7 @@ import { DECIDE_ROLES, hasAnyRole } from "../lib/auth";
 import { useCompensationList, useDecision } from "../lib/queries";
 import type { Compensation } from "../lib/types";
 
-const STATUSES = ["requested", "approved", "rejected", "executed"];
+const STATUSES = ["requested", "approved", "rejected"];
 
 export function CompensationPage() {
   const [params, setParams] = useSearchParams();

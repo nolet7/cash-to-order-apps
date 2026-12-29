@@ -34,7 +34,6 @@ export interface Fulfilment {
   id: string;
   warehouse_id: string;
   status: string;
-  erp_status_at_release: string;
   released_by: string | null;
   dispatched_at: string | null;
   dispatched_by: string | null;

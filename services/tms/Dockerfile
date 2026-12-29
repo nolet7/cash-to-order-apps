@@ -21,6 +21,7 @@ RUN pip install --no-cache-dir -r /srv/services/tms/requirements.txt
 COPY services/tms/ /srv/services/tms/
 COPY --from=web /src/apps/tms/dist /srv/services/tms/static
 WORKDIR /srv/services/tms
+RUN mkdir -p /data && chown -R app:app /data
 USER app
 EXPOSE 8103
 CMD ["uvicorn", "tms.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8103"]

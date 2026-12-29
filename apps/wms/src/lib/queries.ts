@@ -55,7 +55,7 @@ function useRefreshWarehouse() {
 export function useRelease() {
   const refresh = useRefreshWarehouse();
   return useMutation({
-    mutationFn: (input: { erp_order_id: string; warehouse_id: string }) =>
+    mutationFn: (input: { order_id: string; warehouse_id: string; lines: { sku: string; quantity: number }[] }) =>
       apiFetch<Fulfilment>("/v2/fulfilment-orders", { method: "POST", body: input }),
     onSuccess: refresh,
   });

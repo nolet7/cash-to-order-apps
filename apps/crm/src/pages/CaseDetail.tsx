@@ -19,7 +19,6 @@ const compensationColumns: Column<Compensation>[] = [
   { key: "status", header: "Status", render: (row) => <StatusBadge value={row.status} /> },
   { key: "policy", header: "Policy", render: (row) => row.policy_reference },
   { key: "by", header: "Requested by", render: (row) => row.requested_by },
-  { key: "credit", header: "Credit note", render: (row) => row.credit_note_id ?? "—" },
 ];
 
 export function CaseDetailPage() {

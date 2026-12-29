@@ -1,7 +1,8 @@
 """/v2 endpoints and the legacy-shaped /v1 routes. Authorization comes from the bearer token; tenant is never a parameter."""
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -172,3 +173,25 @@ async def cancel(shipment_id: str, payload: CancelIn, request: Request, principa
     return await _run(request, principal, lambda s: service.cancel(
         s, tenant_id=principal.tenant_id, shipment_id=shipment_id, reason=payload.reason, actor=_actor(principal),
         correlation_id=_correlation()))
+
+
+class ShipmentIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    order_id: str = Field(min_length=3, max_length=40)
+    warehouse_id: str = Field(min_length=3, max_length=32)
+
+
+@router.post("/shipments", status_code=201, summary="Create a shipment for an order (a repeat returns the original)")
+async def create_shipment(payload: ShipmentIn, request: Request, response: Response,
+                          principal: Annotated[Principal, Depends(require_roles(*PLANNER_ROLES))]) -> dict:
+    async with request.app.state.session_factory() as session, session.begin():
+        try:
+            shipment, created = await service.create_shipment(session, tenant_id=principal.tenant_id, order_id=payload.order_id,
+                                                              warehouse_id=payload.warehouse_id, correlation_id=_correlation())
+        except service.DomainError as error:
+            raise _fail(error) from error
+        out = {"id": shipment.id, "order_id": shipment.order_id, "status": shipment.status,
+               "tracking_number": shipment.tracking_number, "warehouse_id": shipment.warehouse_id}
+    response.status_code = 201 if created else 200
+    return out

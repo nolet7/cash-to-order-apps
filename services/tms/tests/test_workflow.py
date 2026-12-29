@@ -20,7 +20,7 @@ async def _outbox_types(session_factory):
 
 async def _create_for(session_factory, order_id: str) -> str:
     async with session_factory() as session, session.begin():
-        shipment, created = await service.create_from_dispatch(session, tenant_id="lsk-us", order_id=order_id,
+        shipment, created = await service.create_shipment(session, tenant_id="lsk-us", order_id=order_id,
                                                                warehouse_id="WH-FL-01", correlation_id="corr-test-dispatch")
         assert created
         return shipment.id
@@ -36,9 +36,9 @@ async def test_golden_shipment_keeps_legacy_identity_and_timeline(client, token_
 
 async def test_dispatch_intake_creates_one_shipment_per_order(session_factory, client, token_for):
     async with session_factory() as session, session.begin():
-        first, created_first = await service.create_from_dispatch(session, tenant_id="lsk-us", order_id="ORD-90001",
+        first, created_first = await service.create_shipment(session, tenant_id="lsk-us", order_id="ORD-90001",
                                                                   warehouse_id="WH-FL-01", correlation_id="corr-intake-1")
-        second, created_second = await service.create_from_dispatch(session, tenant_id="lsk-us", order_id="ORD-90001",
+        second, created_second = await service.create_shipment(session, tenant_id="lsk-us", order_id="ORD-90001",
                                                                     warehouse_id="WH-FL-01", correlation_id="corr-intake-1")
     assert created_first and not created_second and first.id == second.id
     assert first.status == "pending" and first.tracking_number.endswith(first.id.split("-")[1])

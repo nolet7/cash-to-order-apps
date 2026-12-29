@@ -1,6 +1,8 @@
-"""Runtime configuration from environment variables. Secrets are never given defaults."""
+"""Runtime configuration from environment variables. Secrets are never given defaults, except the documented
+development-only demo password, which is only used to seed demo accounts."""
 import os
 from dataclasses import dataclass
+from pathlib import Path
 
 
 def _flag(name: str, default: str) -> bool:
@@ -10,21 +12,27 @@ def _flag(name: str, default: str) -> bool:
 @dataclass(frozen=True)
 class Settings:
     database_url: str
-    jwt_issuer: str
-    jwt_audience: str
-    jwks_url: str
+    jwt_issuer: str = "lsk-knowledge"
+    jwt_audience: str = "lsk-knowledge"
+    signing_key_path: Path = Path("/data/keys/knowledge-signing.pem")
+    token_ttl_seconds: int = 900
     run_migrations: bool = True
     seed_profile: str = "light"
     seed_tenant: str = "lsk-us"
+    demo_password: str = "dev-only-password"
+    webhook_dispatch: bool = True
 
     @classmethod
     def from_env(cls) -> "Settings":
         return cls(
             database_url=os.environ["DATABASE_URL"],
-            jwt_issuer=os.environ["JWT_ISSUER"],
+            jwt_issuer=os.environ.get("JWT_ISSUER", "lsk-knowledge"),
             jwt_audience=os.environ.get("JWT_AUDIENCE", "lsk-knowledge"),
-            jwks_url=os.environ["JWKS_URL"],
+            signing_key_path=Path(os.environ.get("SIGNING_KEY_PATH", "/data/keys/knowledge-signing.pem")),
+            token_ttl_seconds=int(os.environ.get("TOKEN_TTL_SECONDS", "900")),
             run_migrations=_flag("RUN_MIGRATIONS", "true"),
             seed_profile=os.environ.get("SEED_PROFILE", "light"),
             seed_tenant=os.environ.get("SEED_TENANT", "lsk-us"),
+            demo_password=os.environ.get("DEMO_PASSWORD", "dev-only-password"),
+            webhook_dispatch=_flag("WEBHOOK_DISPATCH", "true"),
         )

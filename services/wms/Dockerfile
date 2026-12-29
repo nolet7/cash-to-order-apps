@@ -21,6 +21,7 @@ RUN pip install --no-cache-dir -r /srv/services/wms/requirements.txt
 COPY services/wms/ /srv/services/wms/
 COPY --from=web /src/apps/wms/dist /srv/services/wms/static
 WORKDIR /srv/services/wms
+RUN mkdir -p /data && chown -R app:app /data
 USER app
 EXPOSE 8102
 CMD ["uvicorn", "wms.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8102"]

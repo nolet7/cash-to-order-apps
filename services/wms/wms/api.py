@@ -8,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from c2o_common.context import accept_correlation_id, current_correlation_id
 from c2o_common.security import Principal, require_roles
 from wms import service
-from wms.erp_client import ErpClient, ErpUnavailable
 from wms.models import FulfilmentOrder, Item, Warehouse
 from wms.schemas import (
     AdjustIn,
@@ -59,7 +58,6 @@ async def _order_out(session: AsyncSession, order: FulfilmentOrder) -> Fulfilmen
         id=order.id,
         warehouse_id=order.warehouse_id,
         status=order.status,
-        erp_status_at_release=order.erp_status_at_release,
         released_by=order.released_by,
         dispatched_at=order.dispatched_at,
         dispatched_by=order.dispatched_by,
@@ -105,19 +103,13 @@ async def read_order(order_id: str, session: SessionDep, principal: Annotated[Pr
 
 
 @router.post("/fulfilment-orders", status_code=201, response_model=FulfilmentOut,
-             summary="Release a confirmed ERP order to a warehouse (allocates stock)")
+             summary="Release a warehouse order with its lines (allocates stock, all-or-nothing)")
 async def release(payload: ReleaseIn, request: Request, response: Response, principal: Annotated[Principal, Depends(require_roles(*MANAGER_ROLES))]) -> FulfilmentOut:
-    erp: ErpClient = request.app.state.erp
-    try:
-        erp_order = await erp.sales_order(payload.erp_order_id)
-    except ErpUnavailable as exc:
-        raise HTTPException(503, {"code": "erp_unavailable", "message": f"Order not released: {exc}"}) from exc
-    if erp_order is None:
-        raise HTTPException(404, {"code": "erp_order_not_found", "message": "No such sales order in the ERP"})
     async with request.app.state.session_factory() as session, session.begin():
         try:
             order, created = await service.release_order(
-                session, tenant_id=principal.tenant_id, erp_order=erp_order, warehouse_id=payload.warehouse_id,
+                session, tenant_id=principal.tenant_id, order_id=payload.order_id, warehouse_id=payload.warehouse_id,
+                lines=[{"sku": line.sku, "quantity": line.quantity} for line in payload.lines],
                 actor=principal.username or principal.subject, correlation_id=_correlation(),
             )
         except service.DomainError as error:

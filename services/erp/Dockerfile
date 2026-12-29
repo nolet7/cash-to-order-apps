@@ -21,6 +21,7 @@ RUN pip install --no-cache-dir -r /srv/services/erp/requirements.txt
 COPY services/erp/ /srv/services/erp/
 COPY --from=web /src/apps/erp/dist /srv/services/erp/static
 WORKDIR /srv/services/erp
+RUN mkdir -p /data && chown -R app:app /data
 USER app
 EXPOSE 8101
 CMD ["uvicorn", "erp.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8101"]

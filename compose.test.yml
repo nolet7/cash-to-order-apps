@@ -38,17 +38,8 @@ services:
       dockerfile: services/erp/Dockerfile.test
     environment:
       DATABASE_URL: postgresql+asyncpg://erp:erp-test-only@erp-db:5432/erp_test
-      KAFKA_BOOTSTRAP: kafka:9092
-      JWT_ISSUER: http://localhost:8180/realms/lsk-enterprise
-      JWT_AUDIENCE: lsk-erp
-      JWKS_URL: http://keycloak:8080/realms/lsk-enterprise/protocol/openid-connect/certs
-      KEYCLOAK_TOKEN_URL: http://keycloak:8080/realms/lsk-enterprise/protocol/openid-connect/token
     depends_on:
       erp-db:
-        condition: service_healthy
-      keycloak:
-        condition: service_started
-      kafka:
         condition: service_healthy
 
   wms-db:
@@ -71,11 +62,8 @@ services:
       dockerfile: services/wms/Dockerfile.test
     environment:
       DATABASE_URL: postgresql+asyncpg://wms:wms-test-only@wms-db:5432/wms_test
-      KAFKA_BOOTSTRAP: kafka:9092
     depends_on:
       wms-db:
-        condition: service_healthy
-      kafka:
         condition: service_healthy
 
   kafka:
@@ -171,3 +159,52 @@ services:
     depends_on:
       knowledge-db:
         condition: service_healthy
+
+  edi-db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: edi
+      POSTGRES_PASSWORD: edi-test-only
+      POSTGRES_DB: edi_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U edi -d edi_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  edi-tests:
+    build:
+      context: .
+      dockerfile: services/edi/Dockerfile.test
+    environment:
+      DATABASE_URL: postgresql+asyncpg://edi:edi-test-only@edi-db:5432/edi_test
+    depends_on:
+      edi-db:
+        condition: service_healthy
+
+  analytics-db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: analytics
+      POSTGRES_PASSWORD: analytics-test-only
+      POSTGRES_DB: analytics_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U analytics -d analytics_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  analytics-tests:
+    build:
+      context: .
+      dockerfile: services/analytics/Dockerfile.test
+    environment:
+      DATABASE_URL: postgresql+asyncpg://analytics:analytics-test-only@analytics-db:5432/analytics_test
+    depends_on:
+      analytics-db:
+        condition: service_healthy
+

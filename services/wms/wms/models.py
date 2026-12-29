@@ -56,7 +56,6 @@ class FulfilmentOrder(Base):
     tenant_id: Mapped[str] = mapped_column(String(64), index=True)
     warehouse_id: Mapped[str] = mapped_column(String(32), ForeignKey("warehouses.id"))
     status: Mapped[str] = mapped_column(String(20))
-    erp_status_at_release: Mapped[str] = mapped_column(String(20))
     released_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
     dispatched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     dispatched_by: Mapped[str | None] = mapped_column(String(64), nullable=True)

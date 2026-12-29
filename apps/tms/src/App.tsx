@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
 import { createBrowserRouter, Navigate, Outlet, RouterProvider } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { AppShell, Notice } from "@lsk/ui";
+import { AppShell, LoginPage, Notice, session, useSession } from "@lsk/ui";
 import { LayoutDashboard, Truck, Users } from "lucide-react";
-import { displayName, hasAnyRole, initAuth, keycloak, READ_ROLES, roleLabel } from "./lib/auth";
+import { displayName, hasAnyRole, READ_ROLES, roleLabel } from "./lib/auth";
 import { DashboardPage } from "./pages/Dashboard";
 import { ShipmentsPage } from "./pages/Shipments";
 import { ShipmentDetailPage } from "./pages/ShipmentDetail";
@@ -26,7 +25,7 @@ function Layout() {
       nav={nav}
       userName={displayName()}
       roleLabel={roleLabel()}
-      onSignOut={() => keycloak.logout({ redirectUri: window.location.origin })}
+      onSignOut={() => session.logout()}
     >
       {!hasAnyRole(READ_ROLES) && <Notice tone="error">Your account has no transport role. Ask an administrator to assign one.</Notice>}
       <Outlet />
@@ -48,21 +47,15 @@ const router = createBrowserRouter([
   },
 ]);
 
+const APP_NAME = "LSK Global TMS";
+const MODULE_NAME = "Transportation management";
+const DEMO_ACCOUNTS = [{"username": "taylor.planner", "role": "transportation_planner"}, {"username": "casey.carrier", "role": "carrier_coordinator"}, {"username": "eli.exec", "role": "executive_viewer"}, {"username": "ada.admin", "role": "enterprise_administrator"}];
+
 export default function App() {
-  const [ready, setReady] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-
-  useEffect(() => {
-    initAuth()
-      .then((authenticated) => {
-        if (!authenticated) keycloak.login();
-        setReady(true);
-      })
-      .catch(() => setFailure("The sign-in service is unavailable. Check that Keycloak is running on port 8180."));
-  }, []);
-
-  if (failure) return <div className="p-8"><Notice tone="error">{failure}</Notice></div>;
-  if (!ready) return <div className="p-8 text-muted">Signing you in…</div>;
+  const account = useSession();
+  if (!account) {
+    return <LoginPage appName={APP_NAME} moduleName={MODULE_NAME} onLogin={(username, password) => session.login(username, password)} demoAccounts={DEMO_ACCOUNTS} />;
+  }
   return (
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />

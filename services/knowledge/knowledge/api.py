@@ -1,8 +1,8 @@
 """/v2 knowledge endpoints. Authorization comes from the bearer token only.
 
-Search, ask and the document read path are filtered by the caller's roles. A curator (knowledge_administrator)
-can list and revise the whole library for maintenance, but search answers are still limited to what the
-curator's own roles may read, so curation never widens what a user sees in answers.
+Search and document reads are limited to published documents the caller's roles may read. A curator
+(knowledge_administrator) can list every state and revise documents for maintenance, but search answers are still
+limited to what the curator's own roles may read.
 """
 from typing import Annotated, Literal
 
@@ -19,19 +19,20 @@ router = APIRouter(prefix="/v2", tags=["v2"])
 SEARCH_ROLES = (
     "customer_service_representative", "commercial_manager", "sales_representative", "warehouse_operator", "warehouse_manager",
     "transportation_planner", "carrier_coordinator", "finance_analyst", "finance_approver", "executive_viewer", "data_engineer",
-    "ml_engineer", "enterprise_administrator", "knowledge_administrator", "ai_service_account",
+    "ml_engineer", "enterprise_administrator", "knowledge_administrator",
 )
 CURATOR_ROLES = ("knowledge_administrator",)
 PageNumber = Annotated[int, Query(ge=1, le=10_000)]
 PageSize = Annotated[int, Query(ge=1, le=100)]
 ROLE_NAME = Annotated[str, Field(pattern=r"^[a-z_]{3,60}$")]
+KIND = Literal["policy", "sop", "playbook", "product"]
 
 
 class DocumentIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str = Field(pattern=r"^[A-Z]{2,6}-[A-Z0-9-]{2,30}$")
     title: str = Field(min_length=4, max_length=200)
-    kind: Literal["policy", "sop", "playbook", "product"]
+    kind: KIND
     allowed_roles: list[ROLE_NAME] = Field(min_length=1, max_length=20)
     content: str = Field(min_length=20, max_length=20_000)
 
@@ -45,13 +46,8 @@ class DocumentRevision(BaseModel):
 
 class SearchIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    query: str = Field(min_length=2, max_length=1000)
+    query: str = Field(min_length=2, max_length=300)
     top_k: int = Field(default=5, ge=1, le=10)
-
-
-class AskIn(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    question: str = Field(min_length=2, max_length=1000)
 
 
 async def _session(request: Request):
@@ -75,8 +71,8 @@ def _roles(principal: Principal) -> frozenset[str]:
 
 
 def _document_out(doc: Document) -> dict:
-    return {"id": doc.id, "title": doc.title, "kind": doc.kind, "version": doc.version,
-            "allowed_roles": list(doc.allowed_roles), "status": doc.status, "updated_by": doc.updated_by, "updated_at": doc.updated_at}
+    return {"id": doc.id, "title": doc.title, "kind": doc.kind, "version": doc.version, "allowed_roles": list(doc.allowed_roles),
+            "status": doc.status, "updated_by": doc.updated_by, "updated_at": doc.updated_at}
 
 
 def _fail(error: service.DomainError) -> HTTPException:
@@ -93,12 +89,14 @@ async def _write(request: Request, action):
 
 @router.get("/documents")
 async def list_documents(session: SessionDep, principal: Annotated[Principal, Depends(require_roles(*SEARCH_ROLES))],
-                         kind: Literal["policy", "sop", "playbook", "product"] | None = None,
+                         kind: KIND | None = None,
+                         status: Literal["draft", "published", "archived"] | None = None,
                          q: str | None = Query(default=None, max_length=80),
                          page: PageNumber = 1, page_size: PageSize = 25) -> dict:
     roles = _roles(principal)
-    rows, total = await service.list_documents(session, tenant_id=principal.tenant_id, roles=roles, curator=bool(roles & set(CURATOR_ROLES)),
-                                               kind=kind, q=q, page=page, page_size=page_size)
+    rows, total = await service.list_documents(session, tenant_id=principal.tenant_id, roles=roles,
+                                               curator=bool(roles & set(CURATOR_ROLES)), kind=kind, status=status, q=q,
+                                               page=page, page_size=page_size)
     return {"items": [_document_out(d) for d in rows], "total": total, "page": page, "page_size": page_size}
 
 
@@ -114,7 +112,7 @@ async def read_document(document_id: str, session: SessionDep, principal: Annota
             "versions": [{"version": v.version, "changed_by": v.changed_by, "changed_at": v.changed_at} for v in versions]}
 
 
-@router.post("/documents", status_code=201)
+@router.post("/documents", status_code=201, summary="Create a document as a draft")
 async def create_document(payload: DocumentIn, request: Request, principal: Annotated[Principal, Depends(require_roles(*CURATOR_ROLES))]) -> dict:
     async def action(session):
         doc = await service.create_document(session, tenant_id=principal.tenant_id, document_id=payload.id, title=payload.title,
@@ -123,7 +121,7 @@ async def create_document(payload: DocumentIn, request: Request, principal: Anno
     return await _write(request, action)
 
 
-@router.put("/documents/{document_id}", summary="Revise a document: new version, passages re-indexed")
+@router.put("/documents/{document_id}", summary="Revise a document: new version")
 async def revise_document(document_id: str, payload: DocumentRevision, request: Request,
                           principal: Annotated[Principal, Depends(require_roles(*CURATOR_ROLES))]) -> dict:
     async def action(session):
@@ -133,30 +131,30 @@ async def revise_document(document_id: str, payload: DocumentRevision, request: 
     return await _write(request, action)
 
 
-@router.post("/documents/{document_id}/retire")
-async def retire_document(document_id: str, request: Request, principal: Annotated[Principal, Depends(require_roles(*CURATOR_ROLES))]) -> dict:
+@router.post("/documents/{document_id}/publish", summary="Publish a draft: searchable by its allowed roles")
+async def publish_document(document_id: str, request: Request, principal: Annotated[Principal, Depends(require_roles(*CURATOR_ROLES))]) -> dict:
     async def action(session):
-        return _document_out(await service.retire_document(session, tenant_id=principal.tenant_id, document_id=document_id, actor=_actor(principal)))
+        return _document_out(await service.publish_document(session, tenant_id=principal.tenant_id, document_id=document_id, actor=_actor(principal)))
     return await _write(request, action)
 
 
-@router.post("/search", summary="Passages ranked by similarity, limited to the caller's roles")
+@router.post("/documents/{document_id}/archive", summary="Archive a published document: kept for history, no longer searchable")
+async def archive_document(document_id: str, request: Request, principal: Annotated[Principal, Depends(require_roles(*CURATOR_ROLES))]) -> dict:
+    async def action(session):
+        return _document_out(await service.archive_document(session, tenant_id=principal.tenant_id, document_id=document_id, actor=_actor(principal)))
+    return await _write(request, action)
+
+
+@router.post("/search", summary="Keyword search over published documents the caller's roles may read")
 async def search(payload: SearchIn, request: Request, principal: Annotated[Principal, Depends(require_roles(*SEARCH_ROLES))]) -> dict:
     async def action(session):
         results = await service.search(session, tenant_id=principal.tenant_id, roles=_roles(principal), actor=_actor(principal),
                                        query=payload.query, top_k=payload.top_k)
-        return {"method": service.RETRIEVAL_METHOD, "results": results}
+        return {"method": service.SEARCH_METHOD, "results": results}
     return await _write(request, action)
 
 
-@router.post("/ask", summary="Extractive answer with citations; nothing is generated")
-async def ask(payload: AskIn, request: Request, principal: Annotated[Principal, Depends(require_roles(*SEARCH_ROLES))]) -> dict:
-    async def action(session):
-        return await service.ask(session, tenant_id=principal.tenant_id, roles=_roles(principal), actor=_actor(principal), question=payload.question)
-    return await _write(request, action)
-
-
-@router.get("/query-log", summary="Audit of searches and answers (curators only)")
+@router.get("/query-log", summary="Audit of searches and the documents they returned (curators only)")
 async def query_log(session: SessionDep, principal: Annotated[Principal, Depends(require_roles(*CURATOR_ROLES))],
                     page: PageNumber = 1, page_size: PageSize = 25) -> dict:
     rows, total = await service.query_log(session, tenant_id=principal.tenant_id, page=page, page_size=page_size)

@@ -92,15 +92,14 @@ class Invoice(Base):
 
 
 class CreditNote(Base):
-    """A credit against an invoice, posted when a compensation request is approved in the CRM.
+    """A credit against an invoice, posted by a finance approver. Idempotent per tenant and Idempotency-Key.
 
-    One credit note per compensation request (unique per tenant), so a redelivered approval event
-    cannot credit the customer twice.
+    external_reference is free text for the approval the finance team holds elsewhere. The ERP never reads it.
     """
 
     __tablename__ = "credit_notes"
     __table_args__ = (
-        UniqueConstraint("tenant_id", "compensation_request_id", name="uq_credit_note_compensation"),
+        UniqueConstraint("tenant_id", "idempotency_key", name="uq_credit_note_idempotency"),
         CheckConstraint("amount > 0", name="ck_credit_note_amount_positive"),
     )
 
@@ -109,8 +108,9 @@ class CreditNote(Base):
     invoice_id: Mapped[str] = mapped_column(String(40), ForeignKey("invoices.id"))
     order_id: Mapped[str] = mapped_column(String(40), ForeignKey("sales_orders.id"))
     customer_id: Mapped[str] = mapped_column(String(64), ForeignKey("customers.id"))
-    compensation_request_id: Mapped[str] = mapped_column(String(40))
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     reason: Mapped[str] = mapped_column(String(500))
+    external_reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    idempotency_key: Mapped[str] = mapped_column(String(200))
     posted_by: Mapped[str] = mapped_column(String(120))
     posted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -99,7 +99,7 @@ async def seed_service_universe(session: AsyncSession, tenant_id: str) -> dict[s
                                           decided_by="mia.manager" if comp_status == "rejected" else None,
                                           decided_at=opened + timedelta(days=1) if comp_status == "rejected" else None,
                                           decision_note="Outside the contract window" if comp_status == "rejected" else None,
-                                          credit_note_id=None, executed_at=None, idempotency_key=f"seed-{cid}"))
+                                          idempotency_key=f"seed-{cid}"))
     await session.execute(insert(Case).values(case_rows).on_conflict_do_nothing(index_elements=["id"]))
     existing = await session.scalar(text("SELECT COUNT(*) FROM case_events WHERE tenant_id = :t"), {"t": tenant_id})
     if not existing:

@@ -12,7 +12,7 @@ export interface DocumentSummary {
   kind: "policy" | "sop" | "playbook" | "product";
   version: string;
   allowed_roles: string[];
-  status: string;
+  status: "draft" | "published" | "archived";
   updated_by: string;
   updated_at: string;
 }
@@ -30,13 +30,6 @@ export interface SearchResult {
   excerpt: string;
   score: number;
   citation: string;
-}
-
-export interface Answer {
-  answer: string | null;
-  method: "extractive";
-  message: string | null;
-  citations: { document_id: string; title: string; citation: string; score: number }[];
 }
 
 export interface QueryLogEntry {

@@ -21,6 +21,7 @@ RUN pip install --no-cache-dir -r /srv/services/crm/requirements.txt
 COPY services/crm/ /srv/services/crm/
 COPY --from=web /src/apps/crm/dist /srv/services/crm/static
 WORKDIR /srv/services/crm
+RUN mkdir -p /data && chown -R app:app /data
 USER app
 EXPOSE 8104
 CMD ["uvicorn", "crm.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8104"]

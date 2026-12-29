@@ -1,36 +1,12 @@
 """Versioned event envelope shared by all producers and consumers (mandate section 13)."""
+import re
 import uuid
 from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-EVENT_TYPES = frozenset(
-    {
-        "purchase_order.received",
-        "purchase_order.validated",
-        "sales_order.created",
-        "sales_order.confirmed",
-        "sales_order.cancelled",
-        "inventory.reserved",
-        "inventory.shortage_detected",
-        "warehouse.picking_completed",
-        "warehouse.packing_completed",
-        "warehouse.order_dispatched",
-        "shipment.created",
-        "shipment.in_transit",
-        "shipment.delayed",
-        "shipment.delivered",
-        "invoice.created",
-        "payment.received",
-        "support_case.created",
-        "support_case.escalated",
-        "compensation.requested",
-        "compensation.approved",
-        "compensation.rejected",
-        "compensation.executed",
-    }
-)
+EVENT_TYPE_PATTERN = re.compile(r"^[a-z_]+\.[a-z_]+$")
 
 
 class EventEnvelope(BaseModel):
@@ -49,6 +25,6 @@ class EventEnvelope(BaseModel):
     @field_validator("event_type")
     @classmethod
     def known_event_type(cls, value: str) -> str:
-        if value not in EVENT_TYPES:
-            raise ValueError(f"unknown event type: {value}")
+        if not EVENT_TYPE_PATTERN.match(value):
+            raise ValueError(f"invalid event type: {value}")
         return value

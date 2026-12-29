@@ -381,3 +381,26 @@ The vectors come from `services/knowledge/knowledge/embedding.py`. Each text bec
 
 1. EDI (phase 7): X12 850, 855, 856, 810, 846 and 997 subset, duplicate detection, dead-letter replay.
 2. Analytics (phase 8): five trained models on the generated history, with leakage-safe splits and real metrics.
+
+## Scope change: independent applications (current)
+
+Per the owner's independent-application mandate, the integrated order-to-cash design was removed from the default
+deployment: no shared Keycloak realm, no Kafka, no cross-application consumers or service tokens, and no portal in
+the default stack. History stays in git (see CLAUDE.md, Superseded).
+
+Now in place:
+- Each application has its own accounts (scrypt-hashed passwords), its own RS256 signing key on its data volume, its
+  own PostgreSQL database, and a webhook outbox with signed, bounded-retry delivery to operator-configured
+  destinations (none by default).
+- ERP: credit notes are a manual finance-approver action with an Idempotency-Key.
+- WMS: releases take the order and its lines directly; no ERP read.
+- TMS: shipments created through the API; no WMS consumer.
+- CRM: compensation ends at the approval decision; no ERP execution.
+- Knowledge: PostgreSQL full-text search; draft, published and archived states; no vectors, no embeddings.
+- EDI: standalone; inbound 850 is validated and acknowledged; outbound 855/810/856/846 are built from supplied data.
+- Analytics: deterministic 50,000-shipment history, bronze/silver/gold Parquet layers, five scikit-learn models with
+  time-based splits and baselines, predictions, forecasts, query builder, dashboard.
+
+Gate status: NOT passed. See TEST_REPORT.md for what was run and what remains (Playwright, persistence and
+independent-operation checks, and the open mandate features). No v1.0.0-local tag has been created. No cloud branch
+has been created.

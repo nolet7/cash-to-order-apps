@@ -81,9 +81,10 @@ async def _require(session: AsyncSession, tenant_id: str, shipment_id: str) -> S
     return shipment
 
 
-async def create_from_dispatch(session: AsyncSession, *, tenant_id: str, order_id: str, warehouse_id: str,
-                               correlation_id: str) -> tuple[Shipment, bool]:
-    """Create the shipment for a dispatched warehouse order. Repeating the event returns the original shipment."""
+async def create_shipment(session: AsyncSession, *, tenant_id: str, order_id: str, warehouse_id: str,
+                          correlation_id: str) -> tuple[Shipment, bool]:
+    """Create the shipment for an order. A repeated request for the same order returns the original shipment.
+    The carrier is preselected deterministically; the planner can reassign it."""
     existing = (
         await session.execute(select(Shipment).where(Shipment.tenant_id == tenant_id, Shipment.order_id == order_id))
     ).scalar_one_or_none()
@@ -102,7 +103,7 @@ async def create_from_dispatch(session: AsyncSession, *, tenant_id: str, order_i
     )
     session.add(shipment)
     await session.flush()
-    _shipment_event(session, shipment, "shipment_created", "system", correlation_id, f"Dispatched from {warehouse_id}")
+    _shipment_event(session, shipment, "shipment_created", "system", correlation_id, f"Created for warehouse {warehouse_id}")
     enqueue(session, _fact("shipment.created", shipment, correlation_id))
     await session.flush()
     return shipment, True

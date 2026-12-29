@@ -1,252 +1,194 @@
-# Self-contained training lab. Bind published ports to loopback for safety.
-x-service: &common
-  build: ./backend
+# Seven independent business applications for local development. Each application has its own database container,
+# its own signing key volume, and its own accounts. No application calls another one: there is no shared identity
+# provider, no shared event bus and no portal in this deployment (see CLAUDE.md, scope boundaries).
+#
+# Development credentials below are labelled development-only and are not for any shared or production environment.
+#
+# Start all seven:      docker compose up -d --build
+# Start one application: docker compose up -d --build erp-db erp
+
+x-db-defaults: &db
+  image: pgvector/pgvector:pg16
   restart: unless-stopped
-  environment:
-    DATA_DIR: /data
+  tmpfs: []
   healthcheck:
-    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=3)"]
-    interval: 15s
-    timeout: 5s
-    retries: 3
+    test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+    interval: 3s
+    timeout: 3s
+    retries: 30
+
+x-app-defaults: &app
+  restart: unless-stopped
+  environment: &app-env
+    RUN_MIGRATIONS: "true"
+    SEED_PROFILE: light
+    SEED_TENANT: lsk-us
+    DEMO_PASSWORD: dev-only-password
+    WEBHOOK_DISPATCH: "true"
 
 services:
-  # ---- TMS on PostgreSQL (phase 4). Replaces the legacy simulator on port 8103 (ADR 0004). ----
-  tms:
-    build:
-      context: .
-      dockerfile: services/tms/Dockerfile
-    restart: unless-stopped
-    environment:
-      DATABASE_URL: postgresql+asyncpg://tms_app:tms-dev-only@erp-db:5432/tms
-      JWT_ISSUER: http://localhost:8180/realms/lsk-enterprise
-      JWT_AUDIENCE: lsk-tms
-      JWKS_URL: http://keycloak:8080/realms/lsk-enterprise/protocol/openid-connect/certs
-      RUN_MIGRATIONS: "true"
-      SEED_PROFILE: light
-      SEED_TENANT: lsk-us
-      KAFKA_BOOTSTRAP: kafka:9092
-    ports: ["127.0.0.1:8103:8103"]
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8103/readyz', timeout=3)"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-    depends_on:
-      erp-db: {condition: service_healthy}
-      keycloak: {condition: service_started}
-      kafka: {condition: service_healthy}
-
-  # ---- CRM on PostgreSQL (phase 5). Replaces the legacy simulator on port 8104 (ADR 0004). ----
-  crm:
-    build:
-      context: .
-      dockerfile: services/crm/Dockerfile
-    restart: unless-stopped
-    environment:
-      DATABASE_URL: postgresql+asyncpg://crm_app:crm-dev-only@erp-db:5432/crm
-      JWT_ISSUER: http://localhost:8180/realms/lsk-enterprise
-      JWT_AUDIENCE: lsk-crm
-      JWKS_URL: http://keycloak:8080/realms/lsk-enterprise/protocol/openid-connect/certs
-      RUN_MIGRATIONS: "true"
-      SEED_PROFILE: light
-      SEED_TENANT: lsk-us
-      KAFKA_BOOTSTRAP: kafka:9092
-    ports: ["127.0.0.1:8104:8104"]
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8104/readyz', timeout=3)"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-    depends_on:
-      erp-db: {condition: service_healthy}
-      keycloak: {condition: service_started}
-      kafka: {condition: service_healthy}
-
-  # ---- Knowledge on PostgreSQL with pgvector (phase 6). Replaces the legacy simulator on port 8105 (ADR 0004). ----
-  knowledge:
-    build:
-      context: .
-      dockerfile: services/knowledge/Dockerfile
-    restart: unless-stopped
-    environment:
-      DATABASE_URL: postgresql+asyncpg://knowledge_app:knowledge-dev-only@erp-db:5432/knowledge
-      JWT_ISSUER: http://localhost:8180/realms/lsk-enterprise
-      JWT_AUDIENCE: lsk-knowledge
-      JWKS_URL: http://keycloak:8080/realms/lsk-enterprise/protocol/openid-connect/certs
-      RUN_MIGRATIONS: "true"
-      SEED_PROFILE: light
-      SEED_TENANT: lsk-us
-    ports: ["127.0.0.1:8105:8105"]
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8105/readyz', timeout=3)"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-    depends_on:
-      erp-db: {condition: service_healthy}
-      keycloak: {condition: service_started}
-  analytics:
-    <<: *common
-    environment:
-      APP_KIND: analytics
-    ports: ["127.0.0.1:8106:8000"]
-  edi:
-    <<: *common
-    environment:
-      APP_KIND: edi
-      DATA_DIR: /data
-    ports: ["127.0.0.1:8107:8000"]
-    volumes: ["./volumes/edi:/data"]
-  # Portal backend-for-frontend API. Reachable only through the frontend proxy.
-  portal:
-    <<: *common
-    environment:
-      APP_KIND: portal
-      ERP_URL: http://erp:8101
-      BFF_TOKEN_URL: http://keycloak:8080/realms/lsk-enterprise/protocol/openid-connect/token
-      BFF_CLIENT_ID: lsk-portal-bff
-      BFF_CLIENT_SECRET: dev-only-bff-secret
-      CRM_URL: http://crm:8104
-      KNOWLEDGE_URL: http://knowledge:8105
-      ANALYTICS_URL: http://analytics:8000
-      EDI_URL: http://edi:8000
-      WMS_URL: http://wms:8102
-      TMS_URL: http://tms:8103
-    depends_on:
-      erp: {condition: service_healthy}
-      wms: {condition: service_healthy}
-      tms: {condition: service_healthy}
-      crm: {condition: service_healthy}
-      knowledge: {condition: service_healthy}
-      analytics: {condition: service_healthy}
-      edi: {condition: service_healthy}
-
-  # Operations portal UI. Serves the single-page app and proxies /api to the portal.
-  frontend:
-    build: ./frontend
-    restart: unless-stopped
-    ports: ["127.0.0.1:8080:8080"]
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
-      interval: 15s
-      timeout: 5s
-      retries: 3
-    depends_on:
-      portal: {condition: service_healthy}
-
-  # ---- ERP on PostgreSQL (phase 2). Replaces the legacy simulator on port 8101 (ADR 0004). ----
-  # Development credentials only (see infra/postgres/init and infra/keycloak).
   erp-db:
-    image: pgvector/pgvector:pg16
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres-dev-only
-      POSTGRES_DB: postgres
-    volumes:
-      - erp-pgdata:/var/lib/postgresql/data
-      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
-      interval: 5s
-      timeout: 3s
-      retries: 30
+    <<: *db
+    environment: {POSTGRES_USER: erp_app, POSTGRES_PASSWORD: erp-dev-only, POSTGRES_DB: erp}
+    volumes: ["erp-pgdata:/var/lib/postgresql/data"]
 
-  keycloak:
-    image: quay.io/keycloak/keycloak:26.0
-    restart: unless-stopped
-    command: ["start-dev", "--import-realm"]
-    environment:
-      KC_BOOTSTRAP_ADMIN_USERNAME: admin
-      KC_BOOTSTRAP_ADMIN_PASSWORD: dev-only-admin
-      KC_HOSTNAME: http://localhost:8180
-    ports: ["127.0.0.1:8180:8080"]
-    volumes:
-      - ./infra/keycloak:/opt/keycloak/data/import:ro
+  wms-db:
+    <<: *db
+    environment: {POSTGRES_USER: wms_app, POSTGRES_PASSWORD: wms-dev-only, POSTGRES_DB: wms}
+    volumes: ["wms-pgdata:/var/lib/postgresql/data"]
 
-  # Event broker (KRaft, single node). Internal only: services reach it at kafka:9092.
-  kafka:
-    image: apache/kafka:3.9.0
-    restart: unless-stopped
-    environment:
-      KAFKA_NODE_ID: 1
-      KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
-      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
-      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
-      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
-      KAFKA_NUM_PARTITIONS: 3
-      CLUSTER_ID: 4L6g3nShT-eMCtK--X86sw
-    volumes:
-      - kafka-data:/var/lib/kafka/data
-    healthcheck:
-      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list > /dev/null 2>&1"]
-      interval: 5s
-      timeout: 10s
-      retries: 40
+  tms-db:
+    <<: *db
+    environment: {POSTGRES_USER: tms_app, POSTGRES_PASSWORD: tms-dev-only, POSTGRES_DB: tms}
+    volumes: ["tms-pgdata:/var/lib/postgresql/data"]
+
+  crm-db:
+    <<: *db
+    environment: {POSTGRES_USER: crm_app, POSTGRES_PASSWORD: crm-dev-only, POSTGRES_DB: crm}
+    volumes: ["crm-pgdata:/var/lib/postgresql/data"]
+
+  knowledge-db:
+    <<: *db
+    environment: {POSTGRES_USER: knowledge_app, POSTGRES_PASSWORD: knowledge-dev-only, POSTGRES_DB: knowledge}
+    volumes: ["knowledge-pgdata:/var/lib/postgresql/data"]
+
+  analytics-db:
+    <<: *db
+    environment: {POSTGRES_USER: analytics_app, POSTGRES_PASSWORD: analytics-dev-only, POSTGRES_DB: analytics}
+    volumes: ["analytics-pgdata:/var/lib/postgresql/data"]
+
+  edi-db:
+    <<: *db
+    environment: {POSTGRES_USER: edi_app, POSTGRES_PASSWORD: edi-dev-only, POSTGRES_DB: edi}
+    volumes: ["edi-pgdata:/var/lib/postgresql/data"]
 
   erp:
-    build:
-      context: .
-      dockerfile: services/erp/Dockerfile
-    restart: unless-stopped
+    <<: *app
+    build: {context: ., dockerfile: services/erp/Dockerfile}
     environment:
+      <<: *app-env
       DATABASE_URL: postgresql+asyncpg://erp_app:erp-dev-only@erp-db:5432/erp
-      JWT_ISSUER: http://localhost:8180/realms/lsk-enterprise
-      JWT_AUDIENCE: lsk-erp
-      JWKS_URL: http://keycloak:8080/realms/lsk-enterprise/protocol/openid-connect/certs
-      RUN_MIGRATIONS: "true"
-      SEED_PROFILE: light
-      SEED_TENANT: lsk-us
-      KAFKA_BOOTSTRAP: kafka:9092
+      SIGNING_KEY_PATH: /data/keys/erp-signing.pem
     ports: ["127.0.0.1:8101:8101"]
+    volumes: ["erp-data:/data"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8101/readyz', timeout=3)"]
       interval: 15s
       timeout: 5s
       retries: 5
-    depends_on:
-      erp-db: {condition: service_healthy}
-      keycloak: {condition: service_started}
-      kafka: {condition: service_healthy}
+    depends_on: {erp-db: {condition: service_healthy}}
 
-  # ---- WMS on PostgreSQL (phase 3). Replaces the legacy simulator on port 8102 (ADR 0004). ----
   wms:
-    build:
-      context: .
-      dockerfile: services/wms/Dockerfile
-    restart: unless-stopped
+    <<: *app
+    build: {context: ., dockerfile: services/wms/Dockerfile}
     environment:
-      DATABASE_URL: postgresql+asyncpg://wms_app:wms-dev-only@erp-db:5432/wms
-      JWT_ISSUER: http://localhost:8180/realms/lsk-enterprise
-      JWT_AUDIENCE: lsk-wms
-      JWKS_URL: http://keycloak:8080/realms/lsk-enterprise/protocol/openid-connect/certs
-      ERP_URL: http://erp:8101
-      ERP_TOKEN_URL: http://keycloak:8080/realms/lsk-enterprise/protocol/openid-connect/token
-      ERP_CLIENT_ID: lsk-wms-svc
-      ERP_CLIENT_SECRET: dev-only-wms-svc-secret
-      RUN_MIGRATIONS: "true"
-      SEED_PROFILE: light
-      SEED_TENANT: lsk-us
-      KAFKA_BOOTSTRAP: kafka:9092
+      <<: *app-env
+      DATABASE_URL: postgresql+asyncpg://wms_app:wms-dev-only@wms-db:5432/wms
+      SIGNING_KEY_PATH: /data/keys/wms-signing.pem
     ports: ["127.0.0.1:8102:8102"]
+    volumes: ["wms-data:/data"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8102/readyz', timeout=3)"]
       interval: 15s
       timeout: 5s
       retries: 5
-    depends_on:
-      erp-db: {condition: service_healthy}
-      erp: {condition: service_healthy}
-      keycloak: {condition: service_started}
-      kafka: {condition: service_healthy}
+    depends_on: {wms-db: {condition: service_healthy}}
+
+  tms:
+    <<: *app
+    build: {context: ., dockerfile: services/tms/Dockerfile}
+    environment:
+      <<: *app-env
+      DATABASE_URL: postgresql+asyncpg://tms_app:tms-dev-only@tms-db:5432/tms
+      SIGNING_KEY_PATH: /data/keys/tms-signing.pem
+    ports: ["127.0.0.1:8103:8103"]
+    volumes: ["tms-data:/data"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8103/readyz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    depends_on: {tms-db: {condition: service_healthy}}
+
+  crm:
+    <<: *app
+    build: {context: ., dockerfile: services/crm/Dockerfile}
+    environment:
+      <<: *app-env
+      DATABASE_URL: postgresql+asyncpg://crm_app:crm-dev-only@crm-db:5432/crm
+      SIGNING_KEY_PATH: /data/keys/crm-signing.pem
+    ports: ["127.0.0.1:8104:8104"]
+    volumes: ["crm-data:/data"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8104/readyz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    depends_on: {crm-db: {condition: service_healthy}}
+
+  knowledge:
+    <<: *app
+    build: {context: ., dockerfile: services/knowledge/Dockerfile}
+    environment:
+      <<: *app-env
+      DATABASE_URL: postgresql+asyncpg://knowledge_app:knowledge-dev-only@knowledge-db:5432/knowledge
+      SIGNING_KEY_PATH: /data/keys/knowledge-signing.pem
+    ports: ["127.0.0.1:8105:8105"]
+    volumes: ["knowledge-data:/data"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8105/readyz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    depends_on: {knowledge-db: {condition: service_healthy}}
+
+  analytics:
+    <<: *app
+    build: {context: ., dockerfile: services/analytics/Dockerfile}
+    environment:
+      <<: *app-env
+      DATABASE_URL: postgresql+asyncpg://analytics_app:analytics-dev-only@analytics-db:5432/analytics
+      SIGNING_KEY_PATH: /data/keys/analytics-signing.pem
+      DATA_DIR: /data/lake
+      BUILD_ON_START: "true"
+    ports: ["127.0.0.1:8106:8106"]
+    volumes: ["analytics-data:/data"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8106/readyz', timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 120s
+    depends_on: {analytics-db: {condition: service_healthy}}
+
+  edi:
+    <<: *app
+    build: {context: ., dockerfile: services/edi/Dockerfile}
+    environment:
+      <<: *app-env
+      DATABASE_URL: postgresql+asyncpg://edi_app:edi-dev-only@edi-db:5432/edi
+      SIGNING_KEY_PATH: /data/keys/edi-signing.pem
+    ports: ["127.0.0.1:8107:8107"]
+    volumes: ["edi-data:/data"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8107/readyz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    depends_on: {edi-db: {condition: service_healthy}}
 
 volumes:
   erp-pgdata:
-  kafka-data:
+  wms-pgdata:
+  tms-pgdata:
+  crm-pgdata:
+  knowledge-pgdata:
+  analytics-pgdata:
+  edi-pgdata:
+  erp-data:
+  wms-data:
+  tms-data:
+  crm-data:
+  knowledge-data:
+  analytics-data:
+  edi-data:

@@ -1,8 +1,8 @@
 """CRM persistence: customer accounts and contacts, support cases with an append-only timeline and SLA
 dates, customer interactions, case satisfaction, and compensation requests.
 
-Invariants: a compensation request can be executed at most once (unique per request and the state
-machine in service.py), and a case's satisfaction score is 1 to 5 when recorded.
+Invariants: a compensation request is decided once (approved or rejected), and a case's satisfaction score
+is 1 to 5 when recorded.
 """
 from datetime import datetime
 from decimal import Decimal
@@ -105,7 +105,5 @@ class CompensationRequest(Base):
     decided_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     decision_note: Mapped[str | None] = mapped_column(String(300), nullable=True)
-    credit_note_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
-    executed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     idempotency_key: Mapped[str] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

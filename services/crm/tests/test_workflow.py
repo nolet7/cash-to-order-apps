@@ -4,8 +4,6 @@ from datetime import datetime, timezone
 
 import pytest
 
-from c2o_common.events import EventEnvelope
-from crm import events as crm_events
 from crm.service import DomainError
 from tests.conftest import TEST_TENANT, auth
 
@@ -138,46 +136,6 @@ async def test_amount_above_cap_needs_finance_review(client, token_for):
                                  headers={**auth(csr), "Idempotency-Key": "req-cap-1"})
     assert response.status_code == 422
     assert response.json()["detail"]["code"] == "above_cap"
-
-
-async def test_erp_credit_note_executes_approved_compensation_once(client, token_for, session_factory):
-    csr = token_for(roles=CSR, username="chris.service")
-    approver = token_for(roles=MANAGER, subject="mgr-2", username="mia.manager")
-    case_id = await _open_case(client, csr)
-    created = await client.post(f"/v2/cases/{case_id}/compensation-requests", json=_comp_body(amount="80.00"),
-                                headers={**auth(csr), "Idempotency-Key": "req-exec-1"})
-    comp_id = created.json()["id"]
-    await client.post(f"/v2/compensation-requests/{comp_id}/approve", json={}, headers=auth(approver))
-    envelope = EventEnvelope(
-        event_type="compensation.executed", correlation_id="erp-credit-note-1", idempotency_key=f"exec:{comp_id}",
-        occurred_at=datetime.now(timezone.utc), source="erp", tenant_id=TEST_TENANT,
-        payload={"compensation_request_id": comp_id, "credit_note_id": "CN-5001", "amount": "80.00"},
-    )
-    handler = crm_events.erp_handler(session_factory)
-    await handler(envelope)
-    await handler(envelope)
-    body = (await client.get(f"/v2/compensation-requests/{comp_id}", headers=auth(token_for(roles=READERS)))).json()
-    assert body["status"] == "executed" and body["credit_note_id"] == "CN-5001"
-
-
-async def test_credit_note_amount_mismatch_is_refused(client, token_for, session_factory):
-    csr = token_for(roles=CSR, username="chris.service")
-    approver = token_for(roles=MANAGER, subject="mgr-3", username="mia.manager")
-    case_id = await _open_case(client, csr)
-    created = await client.post(f"/v2/cases/{case_id}/compensation-requests", json=_comp_body(amount="60.00"),
-                                headers={**auth(csr), "Idempotency-Key": "req-mm-1"})
-    comp_id = created.json()["id"]
-    await client.post(f"/v2/compensation-requests/{comp_id}/approve", json={}, headers=auth(approver))
-    envelope = EventEnvelope(
-        event_type="compensation.executed", correlation_id="erp-credit-note-2", idempotency_key=f"exec-mm:{comp_id}",
-        occurred_at=datetime.now(timezone.utc), source="erp", tenant_id=TEST_TENANT,
-        payload={"compensation_request_id": comp_id, "credit_note_id": "CN-5002", "amount": "61.00"},
-    )
-    with pytest.raises(DomainError) as refused:
-        await crm_events.erp_handler(session_factory)(envelope)
-    assert refused.value.code == "amount_mismatch"
-    body = (await client.get(f"/v2/compensation-requests/{comp_id}", headers=auth(token_for(roles=READERS)))).json()
-    assert body["status"] == "approved"
 
 
 async def test_roles_and_tenant_isolation(client, token_for):

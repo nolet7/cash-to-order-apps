@@ -1,4 +1,4 @@
-import { keycloak } from "./auth";
+import { session } from "@lsk/ui";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -20,8 +20,9 @@ interface RequestOptions {
 
 /** Adds the in-memory bearer token and maps the API's error contract to readable messages. */
 export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  await keycloak.updateToken(30).catch(() => keycloak.login());
-  const headers: Record<string, string> = { Authorization: `Bearer ${keycloak.token}` };
+  const token = session.token();
+  if (!token) throw new ApiError(401, "Your session has ended. Sign in again.");
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
   if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
 
@@ -31,7 +32,7 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
   if (response.status === 401) {
-    keycloak.login();
+    session.logout();
     throw new ApiError(401, "Your session has expired. Signing in again.");
   }
   const payload: unknown = await response.json().catch(() => null);

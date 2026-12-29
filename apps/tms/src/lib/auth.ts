@@ -1,22 +1,7 @@
-import Keycloak from "keycloak-js";
-
-/** Browser sign-in: Authorization Code with PKCE (S256) through the public client lsk-tms-ui. Tokens stay in memory. */
-export const keycloak = new Keycloak({
-  url: import.meta.env.VITE_KEYCLOAK_URL ?? "http://localhost:8180",
-  realm: "lsk-enterprise",
-  clientId: "lsk-tms-ui",
-});
-
-export async function initAuth(): Promise<boolean> {
-  const authenticated = await keycloak.init({ onLoad: "login-required", pkceMethod: "S256", checkLoginIframe: false });
-  window.setInterval(() => {
-    keycloak.updateToken(60).catch(() => keycloak.login());
-  }, 30_000);
-  return authenticated;
-}
+import { session } from "@lsk/ui";
 
 export function realmRoles(): string[] {
-  return keycloak.tokenParsed?.realm_access?.roles ?? [];
+  return session.snapshot()?.user.roles ?? [];
 }
 
 export function hasAnyRole(roles: readonly string[]): boolean {
@@ -25,8 +10,7 @@ export function hasAnyRole(roles: readonly string[]): boolean {
 }
 
 export function displayName(): string {
-  const token = keycloak.tokenParsed as { name?: string; preferred_username?: string } | undefined;
-  return token?.name ?? token?.preferred_username ?? "Signed in";
+  return session.snapshot()?.user.display_name ?? "Signed in";
 }
 
 export const ROLE_LABEL: Record<string, string> = {

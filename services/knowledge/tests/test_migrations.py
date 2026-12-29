@@ -10,7 +10,7 @@ from sqlalchemy.pool import NullPool
 from knowledge.migrations import rollback_all, run_migrations
 
 DATABASE_URL = os.environ["DATABASE_URL"]
-EXPECTED = {"documents", "document_versions", "query_log", "chunks", "alembic_version"}
+EXPECTED = {"documents", "document_versions", "query_log", "app_users", "webhook_subscriptions", "webhook_deliveries", "alembic_version"}
 
 
 def _table_names() -> set[str]:
@@ -31,6 +31,6 @@ def test_upgrade_creates_expected_tables():
 
 def test_downgrade_then_upgrade_round_trips():
     rollback_all(DATABASE_URL)
-    assert "chunks" not in _table_names()
+    assert "app_users" not in _table_names()
     run_migrations(DATABASE_URL)
     assert EXPECTED <= _table_names()

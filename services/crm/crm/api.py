@@ -110,7 +110,7 @@ def _comp_out(c) -> dict:
         "id": c.id, "case_id": c.case_id, "customer_id": c.customer_id, "order_id": c.order_id, "amount": str(c.amount),
         "reason": c.reason, "policy_reference": c.policy_reference, "status": c.status, "requested_by": c.requested_by,
         "decided_by": c.decided_by, "decided_at": c.decided_at, "decision_note": c.decision_note,
-        "credit_note_id": c.credit_note_id, "executed_at": c.executed_at, "created_at": c.created_at,
+        "created_at": c.created_at,
     }
 
 
@@ -244,7 +244,7 @@ async def request_compensation(case_id: str, payload: CompensationIn, request: R
 
 @router.get("/compensation-requests")
 async def list_compensation(session: SessionDep, principal: Annotated[Principal, Depends(require_roles(*READ_ROLES))],
-                            status: Literal["requested", "approved", "rejected", "executed"] | None = None,
+                            status: Literal["requested", "approved", "rejected"] | None = None,
                             page: PageNumber = 1, page_size: PageSize = 25) -> dict:
     rows, total = await service.list_compensation(session, tenant_id=principal.tenant_id, status=status, page=page, page_size=page_size)
     return {"items": [_comp_out(c) for c in rows], "total": total, "page": page, "page_size": page_size}

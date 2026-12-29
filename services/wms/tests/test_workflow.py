@@ -35,9 +35,8 @@ async def test_dashboard_and_warehouses_are_visible(client, token_for):
     assert any(row["sku"] == "SUGAR-IND-50" for row in dashboard["inventory_availability"])
 
 
-async def test_release_allocates_stock_and_records_movement(client, token_for, erp, session_factory):
-    erp.add("ORD-90001", "confirmed", (SKU, 300))
-    response = await client.post("/v2/fulfilment-orders", json={"erp_order_id": "ORD-90001", "warehouse_id": WH},
+async def test_release_allocates_stock_and_records_movement(client, token_for, session_factory):
+    response = await client.post("/v2/fulfilment-orders", json={"order_id": "ORD-90001", "warehouse_id": WH, "lines": [{"sku": SKU, "quantity": 300}]},
                                  headers=auth(token_for(username="wendy.warehouse")))
     assert response.status_code == 201
     body = response.json()
@@ -52,24 +51,16 @@ async def test_release_allocates_stock_and_records_movement(client, token_for, e
     assert kinds == ["allocate"]
 
 
-async def test_release_is_idempotent_and_does_not_double_allocate(client, token_for, erp, session_factory):
-    erp.add("ORD-90002", "confirmed", (SKU, 100))
+async def test_release_is_idempotent_and_does_not_double_allocate(client, token_for, session_factory):
     token = token_for()
-    first = await client.post("/v2/fulfilment-orders", json={"erp_order_id": "ORD-90002", "warehouse_id": WH}, headers=auth(token))
-    again = await client.post("/v2/fulfilment-orders", json={"erp_order_id": "ORD-90002", "warehouse_id": WH}, headers=auth(token))
+    first = await client.post("/v2/fulfilment-orders", json={"order_id": "ORD-90002", "warehouse_id": WH, "lines": [{"sku": SKU, "quantity": 100}]}, headers=auth(token))
+    again = await client.post("/v2/fulfilment-orders", json={"order_id": "ORD-90002", "warehouse_id": WH, "lines": [{"sku": SKU, "quantity": 100}]}, headers=auth(token))
     assert first.status_code == 201 and again.status_code == 200
     assert (await _balance(session_factory, WH, SKU)).allocated == 100
 
 
-async def test_release_refused_for_draft_erp_order(client, token_for, erp):
-    erp.add("ORD-90003", "draft", (SKU, 10))
-    response = await client.post("/v2/fulfilment-orders", json={"erp_order_id": "ORD-90003", "warehouse_id": WH}, headers=auth(token_for()))
-    assert response.status_code == 409 and response.json()["detail"]["code"] == "erp_status_not_releasable"
-
-
-async def test_shortage_allocates_nothing_and_lists_the_shortfall(client, token_for, erp, session_factory):
-    erp.add("ORD-90004", "confirmed", (SKU, 2000))
-    response = await client.post("/v2/fulfilment-orders", json={"erp_order_id": "ORD-90004", "warehouse_id": WH}, headers=auth(token_for()))
+async def test_shortage_allocates_nothing_and_lists_the_shortfall(client, token_for, session_factory):
+    response = await client.post("/v2/fulfilment-orders", json={"order_id": "ORD-90004", "warehouse_id": WH, "lines": [{"sku": SKU, "quantity": 2000}]}, headers=auth(token_for()))
     detail = response.json()["detail"]
     assert response.status_code == 409 and detail["code"] == "insufficient_stock"
     assert detail["details"] == [{"sku": SKU, "requested": 2000, "available": 1000}]
@@ -77,26 +68,16 @@ async def test_shortage_allocates_nothing_and_lists_the_shortfall(client, token_
     assert (await client.get("/v2/fulfilment-orders/ORD-90004", headers=auth(token_for()))).status_code == 404
 
 
-async def test_operator_cannot_release_and_erp_outage_is_explicit(client, token_for, erp):
-    erp.add("ORD-90005", "confirmed", (SKU, 1))
-    forbidden = await client.post("/v2/fulfilment-orders", json={"erp_order_id": "ORD-90005", "warehouse_id": WH},
+async def test_operator_cannot_release(client, token_for):
+    forbidden = await client.post("/v2/fulfilment-orders", json={"order_id": "ORD-90005", "warehouse_id": WH, "lines": [{"sku": SKU, "quantity": 1}]},
                                   headers=auth(token_for(roles=("warehouse_operator",))))
     assert forbidden.status_code == 403
-    erp.unavailable = True
-    down = await client.post("/v2/fulfilment-orders", json={"erp_order_id": "ORD-90005", "warehouse_id": WH}, headers=auth(token_for()))
-    assert down.status_code == 503 and down.json()["detail"]["code"] == "erp_unavailable"
 
 
-async def test_unknown_erp_order_is_404(client, token_for):
-    response = await client.post("/v2/fulfilment-orders", json={"erp_order_id": "ORD-99999", "warehouse_id": WH}, headers=auth(token_for()))
-    assert response.status_code == 404
-
-
-async def test_full_pick_pack_dispatch_cycle(client, token_for, erp, session_factory):
-    erp.add("ORD-90006", "confirmed", (SKU, 40))
+async def test_full_pick_pack_dispatch_cycle(client, token_for, session_factory):
     manager = token_for(username="mo.manager")
     operator = token_for(roles=("warehouse_operator",), username="wendy.warehouse")
-    await client.post("/v2/fulfilment-orders", json={"erp_order_id": "ORD-90006", "warehouse_id": WH}, headers=auth(manager))
+    await client.post("/v2/fulfilment-orders", json={"order_id": "ORD-90006", "warehouse_id": WH, "lines": [{"sku": SKU, "quantity": 40}]}, headers=auth(manager))
 
     early_pack = await client.post("/v2/fulfilment-orders/ORD-90006/pack", headers=auth(operator))
     assert early_pack.status_code == 409
@@ -121,10 +102,9 @@ async def test_full_pick_pack_dispatch_cycle(client, token_for, erp, session_fac
     assert "warehouse.order_dispatched" in await _outbox_types(session_factory)
 
 
-async def test_second_dispatch_and_late_picks_are_refused(client, token_for, erp, session_factory):
-    erp.add("ORD-90007", "confirmed", (SKU, 5))
+async def test_second_dispatch_and_late_picks_are_refused(client, token_for, session_factory):
     operator = token_for(roles=("warehouse_operator",))
-    await client.post("/v2/fulfilment-orders", json={"erp_order_id": "ORD-90007", "warehouse_id": WH}, headers=auth(token_for()))
+    await client.post("/v2/fulfilment-orders", json={"order_id": "ORD-90007", "warehouse_id": WH, "lines": [{"sku": SKU, "quantity": 5}]}, headers=auth(token_for()))
     await client.post("/v2/fulfilment-orders/ORD-90007/picks", json={"sku": SKU, "quantity": 5}, headers=auth(operator))
     await client.post("/v2/fulfilment-orders/ORD-90007/pack", headers=auth(operator))
     assert (await client.post("/v2/fulfilment-orders/ORD-90007/dispatch", headers=auth(operator))).status_code == 200
@@ -136,10 +116,9 @@ async def test_second_dispatch_and_late_picks_are_refused(client, token_for, erp
     assert (await _balance(session_factory, WH, SKU)).on_hand == 995
 
 
-async def test_adjustments_require_manager_and_cannot_undercut_allocation(client, token_for, erp):
-    erp.add("ORD-90008", "confirmed", (SKU, 500))
+async def test_adjustments_require_manager_and_cannot_undercut_allocation(client, token_for):
     manager = token_for(username="mo.manager")
-    await client.post("/v2/fulfilment-orders", json={"erp_order_id": "ORD-90008", "warehouse_id": WH}, headers=auth(manager))
+    await client.post("/v2/fulfilment-orders", json={"order_id": "ORD-90008", "warehouse_id": WH, "lines": [{"sku": SKU, "quantity": 500}]}, headers=auth(manager))
     path = f"/v2/inventory/{WH}/{SKU}/adjust"
 
     refused = await client.post(path, json={"delta": 10, "reason": "Cycle count"}, headers=auth(token_for(roles=("warehouse_operator",))))

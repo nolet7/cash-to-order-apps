@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
 import { createBrowserRouter, Navigate, Outlet, RouterProvider } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { AppShell, Notice } from "@lsk/ui";
+import { AppShell, LoginPage, Notice, session, useSession } from "@lsk/ui";
 import { Building2, FileText, LayoutDashboard, Package, PlusCircle, ReceiptText } from "lucide-react";
-import { displayName, FINANCE_ROLES, hasAnyRole, initAuth, keycloak, READ_ROLES, roleLabel, SALES_ROLES } from "./lib/auth";
+import { displayName, FINANCE_ROLES, hasAnyRole, READ_ROLES, roleLabel, SALES_ROLES } from "./lib/auth";
 import { DashboardPage } from "./pages/Dashboard";
 import { OrdersPage } from "./pages/Orders";
 import { OrderNewPage } from "./pages/OrderNew";
@@ -33,7 +32,7 @@ function Layout() {
       nav={nav}
       userName={displayName()}
       roleLabel={roleLabel()}
-      onSignOut={() => keycloak.logout({ redirectUri: window.location.origin })}
+      onSignOut={() => session.logout()}
     >
       {!hasAnyRole(READ_ROLES) && <Notice tone="error">Your account has no ERP role. Ask an administrator to assign one.</Notice>}
       <Outlet />
@@ -59,21 +58,15 @@ const router = createBrowserRouter([
   },
 ]);
 
+const APP_NAME = "LSK Global ERP";
+const MODULE_NAME = "Sales, finance and procurement";
+const DEMO_ACCOUNTS = [{"username": "sam.sales", "role": "sales_representative"}, {"username": "mia.manager", "role": "commercial_manager"}, {"username": "fran.finance", "role": "finance_analyst"}, {"username": "ava.approver", "role": "finance_approver"}, {"username": "eli.exec", "role": "executive_viewer"}, {"username": "ada.admin", "role": "enterprise_administrator"}];
+
 export default function App() {
-  const [ready, setReady] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-
-  useEffect(() => {
-    initAuth()
-      .then((authenticated) => {
-        if (!authenticated) keycloak.login();
-        setReady(true);
-      })
-      .catch(() => setFailure("The sign-in service is unavailable. Check that Keycloak is running on port 8180."));
-  }, []);
-
-  if (failure) return <div className="p-8"><Notice tone="error">{failure}</Notice></div>;
-  if (!ready) return <div className="p-8 text-muted">Signing you in…</div>;
+  const account = useSession();
+  if (!account) {
+    return <LoginPage appName={APP_NAME} moduleName={MODULE_NAME} onLogin={(username, password) => session.login(username, password)} demoAccounts={DEMO_ACCOUNTS} />;
+  }
   return (
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />

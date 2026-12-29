@@ -14,7 +14,6 @@ from c2o_common.events import EventEnvelope
 from c2o_common.persistence import enqueue
 from wms.models import Balance, FulfilmentLine, FulfilmentOrder, Item, Movement, Warehouse
 
-RELEASABLE_ERP_STATUSES = ("confirmed", "processing")
 OPEN_STATUSES = ("allocated", "picking", "picked", "packed")
 
 
@@ -93,44 +92,44 @@ async def release_order(
     session: AsyncSession,
     *,
     tenant_id: str,
-    erp_order: dict[str, Any],
+    order_id: str,
+    lines: list[dict[str, Any]],
     warehouse_id: str,
     actor: str,
     correlation_id: str,
 ) -> tuple[FulfilmentOrder, bool]:
-    """Allocate stock for a confirmed ERP order. Either every line is allocated or nothing is.
+    """Allocate stock for a warehouse order received with its lines. Either every line is allocated or nothing is.
 
     A repeated release of the same order returns the existing fulfilment order.
     """
-    order_id = erp_order["id"]
     await _lock_order(session, tenant_id, order_id)
     existing = await get_order(session, tenant_id=tenant_id, order_id=order_id)
     if existing is not None:
         return existing, False
-    if erp_order["status"] not in RELEASABLE_ERP_STATUSES:
-        raise DomainError(409, "erp_status_not_releasable", f"ERP order is {erp_order['status']}; only confirmed orders can be released")
+    if len({line["sku"] for line in lines}) != len(lines):
+        raise DomainError(422, "duplicate_sku", "Each SKU may appear once per order; combine the quantities")
     await _warehouse(session, tenant_id, warehouse_id)
 
-    lines = sorted(erp_order["lines"], key=lambda line: line["product_sku"])
+    ordered = sorted(lines, key=lambda line: line["sku"])
     shortages = []
     balances: dict[str, Balance] = {}
-    for line in lines:
-        balance = await _balance(session, tenant_id, warehouse_id, line["product_sku"], lock=True)
+    for line in ordered:
+        balance = await _balance(session, tenant_id, warehouse_id, line["sku"], lock=True)
         available = 0 if balance is None else balance.on_hand - balance.allocated
         if balance is None or line["quantity"] > available:
-            shortages.append({"sku": line["product_sku"], "requested": line["quantity"], "available": max(available, 0)})
+            shortages.append({"sku": line["sku"], "requested": line["quantity"], "available": max(available, 0)})
         else:
-            balances[line["product_sku"]] = balance
+            balances[line["sku"]] = balance
     if shortages:
         raise DomainError(409, "insufficient_stock", "Not enough available stock in this warehouse", details=shortages)
 
     now = _now()
     order = FulfilmentOrder(
         id=order_id, tenant_id=tenant_id, warehouse_id=warehouse_id, status="allocated",
-        erp_status_at_release=erp_order["status"], released_by=actor, created_at=now, updated_at=now,
+        released_by=actor, created_at=now, updated_at=now,
         lines=[
-            FulfilmentLine(line_no=number, sku=line["product_sku"], allocated=line["quantity"], picked=0, packed=0)
-            for number, line in enumerate(sorted(erp_order["lines"], key=lambda l: l["line_no"]), start=1)
+            FulfilmentLine(line_no=number, sku=line["sku"], allocated=line["quantity"], picked=0, packed=0)
+            for number, line in enumerate(lines, start=1)
         ],
     )
     session.add(order)
@@ -141,7 +140,7 @@ async def release_order(
         balance.version += 1
         _movement(session, tenant_id=tenant_id, balance=balance, order_id=order_id, kind="allocate",
                   quantity=line.allocated, actor=actor, correlation_id=correlation_id)
-    enqueue(session, _event("inventory.reserved", order, correlation_id, {"erp_order_id": order_id}))
+    enqueue(session, _event("inventory.reserved", order, correlation_id, {"order_id": order_id}))
     await session.flush()
     return order, True
 

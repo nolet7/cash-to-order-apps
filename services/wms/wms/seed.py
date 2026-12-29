@@ -93,7 +93,7 @@ async def seed_warehouse_universe(session: AsyncSession, tenant_id: str) -> dict
                 allocated[key] += line.quantity
         created = datetime.combine(order.created_on, time(10, 0), tzinfo=timezone.utc)
         order_rows.append(dict(id=order.id, tenant_id=tenant_id, warehouse_id=warehouse_id, status=status_total,
-                               erp_status_at_release=order.status, released_by="seed", created_at=created,
+                               released_by="seed", created_at=created,
                                updated_at=created,
                                dispatched_at=created if status_total == "dispatched" else None,
                                dispatched_by="seed" if status_total == "dispatched" else None))

@@ -1,8 +1,8 @@
 """Customer and case business rules. Callers own the transaction and commit it.
 
-Compensation is never automatic: a customer service representative requests it, a commercial manager
-who is not the requester decides it, and only an executed credit note from the ERP (consumed as a
-compensation.executed event) closes it. Every state change adds a case timeline event.
+Compensation is never automatic: a customer service representative requests it, and a commercial manager who is not
+the requester approves or rejects it. The decision is recorded here. Posting any refund or credit is a separate
+action in the financial system, outside this application. Every state change adds a case timeline event.
 """
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -204,26 +204,6 @@ async def approve(session: AsyncSession, **kwargs) -> CompensationRequest:
 
 async def reject(session: AsyncSession, **kwargs) -> CompensationRequest:
     return await _decide(session, approve=False, **kwargs)
-
-
-async def mark_executed(session: AsyncSession, *, tenant_id: str, comp_id: str, credit_note_id: str, amount: Decimal) -> CompensationRequest:
-    """Called when the ERP reports an executed credit note. Idempotent for the same credit note."""
-    comp = (await session.execute(select(CompensationRequest).where(CompensationRequest.id == comp_id, CompensationRequest.tenant_id == tenant_id))).scalar_one_or_none()
-    if comp is None:
-        raise DomainError(404, "compensation_not_found", "Compensation request not found")
-    if comp.status == "executed":
-        return comp
-    if comp.status != "approved":
-        raise DomainError(409, "invalid_transition", "Only approved compensation can be executed")
-    if amount != comp.amount:
-        raise DomainError(409, "amount_mismatch", "Credit note amount does not match the approved amount")
-    comp.status = "executed"
-    comp.credit_note_id = credit_note_id
-    comp.executed_at = _now()
-    case_row = await _case(session, tenant_id, comp.case_id)
-    _event(session, case_row, "compensation_executed", "erp", "erp-credit-note", credit_note_id)
-    await session.flush()
-    return comp
 
 
 async def compensation(session: AsyncSession, *, tenant_id: str, comp_id: str) -> CompensationRequest | None:

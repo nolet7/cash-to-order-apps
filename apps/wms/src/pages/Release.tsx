@@ -15,33 +15,42 @@ export function ReleasePage() {
   const navigate = useNavigate();
   const warehouses = useWarehouses();
   const release = useRelease();
-  const [erpOrderId, setErpOrderId] = useState("");
+  const [orderId, setOrderId] = useState("");
   const [warehouseId, setWarehouseId] = useState("WH-FL-01");
+  const [lines, setLines] = useState<{ sku: string; quantity: string }[]>([{ sku: "", quantity: "" }]);
   const shortages = release.error instanceof ApiError && Array.isArray(release.error.details) ? (release.error.details as Shortage[]) : null;
 
   if (!hasAnyRole(MANAGER_ROLES)) {
     return <Notice tone="error">Releasing orders to a warehouse requires the warehouse manager role.</Notice>;
   }
 
+  function updateLine(index: number, patch: Partial<{ sku: string; quantity: string }>) {
+    setLines(lines.map((line, position) => (position === index ? { ...line, ...patch } : line)));
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     release.mutate(
-      { erp_order_id: erpOrderId.trim().toUpperCase(), warehouse_id: warehouseId },
+      {
+        order_id: orderId.trim().toUpperCase(),
+        warehouse_id: warehouseId,
+        lines: lines.map((line) => ({ sku: line.sku.trim().toUpperCase(), quantity: Number(line.quantity) })),
+      },
       { onSuccess: (order) => navigate(`/fulfilment/${encodeURIComponent(order.id)}`) },
     );
   }
 
   return (
     <>
-      <PageHeader title="Release an ERP order to a warehouse">
-        The ERP order must be confirmed. Release allocates every line, or nothing: if any line is short, the whole order is refused and the shortfall is listed.
+      <PageHeader title="Release an order to a warehouse">
+        Enter the order and its lines. Release allocates every line, or nothing: if any line is short, the whole order is refused and the shortfall is listed.
       </PageHeader>
       <div className="grid gap-4 xl:grid-cols-3">
         <div className="xl:col-span-2">
           <Panel title="Release">
             <form onSubmit={submit} className="grid gap-3 md:grid-cols-2">
-              <Field label="ERP sales order" hint="For example ORD-10306">
-                <input className={inputClass} required pattern="^[Oo][Rr][Dd]-[A-Za-z0-9-]{1,40}$" value={erpOrderId} onChange={(e) => setErpOrderId(e.target.value)} />
+              <Field label="Order ID" hint="For example ORD-10306">
+                <input className={inputClass} required pattern="^[Oo][Rr][Dd]-[A-Za-z0-9-]{1,40}$" value={orderId} onChange={(e) => setOrderId(e.target.value)} />
               </Field>
               <Field label="Warehouse">
                 <select className={inputClass} value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}>
@@ -50,8 +59,19 @@ export function ReleasePage() {
                   ))}
                 </select>
               </Field>
+              <div className="space-y-2 md:col-span-2">
+                <p className="text-sm font-medium">Lines</p>
+                {lines.map((line, index) => (
+                  <div key={index} className="flex flex-wrap gap-2">
+                    <input aria-label={`SKU line ${index + 1}`} className={`${inputClass} flex-1`} required placeholder="SKU, for example SUGAR-IND-50" value={line.sku} onChange={(e) => updateLine(index, { sku: e.target.value })} />
+                    <input aria-label={`Quantity line ${index + 1}`} className={`${inputClass} w-32`} type="number" min={1} required placeholder="Quantity" value={line.quantity} onChange={(e) => updateLine(index, { quantity: e.target.value })} />
+                    <Button type="button" variant="secondary" disabled={lines.length === 1} onClick={() => setLines(lines.filter((_, position) => position !== index))}>Remove</Button>
+                  </div>
+                ))}
+                <Button type="button" variant="secondary" onClick={() => setLines([...lines, { sku: "", quantity: "" }])}>Add line</Button>
+              </div>
               <div className="md:col-span-2">
-                <Button type="submit" disabled={release.isPending || erpOrderId.trim().length < 4}>
+                <Button type="submit" disabled={release.isPending || orderId.trim().length < 4 || lines.some((line) => !line.sku.trim() || Number(line.quantity) < 1)}>
                   {release.isPending ? "Releasing…" : "Release and allocate stock"}
                 </Button>
               </div>

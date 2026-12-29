@@ -1,6 +1,8 @@
 """Shared fixtures. Every test runs against a real PostgreSQL database named by DATABASE_URL."""
 import os
+import tempfile
 import time
+from pathlib import Path
 import uuid
 
 import jwt
@@ -24,7 +26,7 @@ KID = "erp-test-key"
 TEST_TENANT = "lsk-us"
 # Every table the ERP writes. Add new tables here, or tests will see each other's rows.
 TRUNCATE_SQL = (
-    "TRUNCATE credit_notes, invoices, sales_order_lines, sales_orders, customers, products, "
+    "TRUNCATE webhook_deliveries, webhook_subscriptions, app_users, credit_notes, invoices, sales_order_lines, sales_orders, customers, products, "
     "outbox_events, processed_events RESTART IDENTITY CASCADE"
 )
 
@@ -91,7 +93,8 @@ def settings():
         database_url=DATABASE_URL,
         jwt_issuer=ISSUER,
         jwt_audience=AUDIENCE,
-        jwks_url="http://unused.test/certs",
+        signing_key_path=Path(tempfile.gettempdir()) / "erp-test-signing.pem",
+        webhook_dispatch=False,
         run_migrations=False,
     )
 

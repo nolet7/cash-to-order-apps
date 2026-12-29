@@ -8,11 +8,19 @@ T = TypeVar("T")
 ORDER_STATUSES = ("allocated", "picking", "picked", "packed", "dispatched")
 
 
+class ReleaseLine(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sku: str = Field(min_length=2, max_length=64)
+    quantity: int = Field(gt=0, le=1_000_000)
+
+
 class ReleaseIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    erp_order_id: str = Field(pattern=r"^ORD-[A-Za-z0-9-]{1,40}$")
+    order_id: str = Field(pattern=r"^ORD-[A-Za-z0-9-]{1,40}$")
     warehouse_id: str = Field(min_length=3, max_length=32)
+    lines: list[ReleaseLine] = Field(min_length=1, max_length=50)
 
 
 class PickIn(BaseModel):
@@ -42,7 +50,6 @@ class FulfilmentOut(BaseModel):
     id: str
     warehouse_id: str
     status: str
-    erp_status_at_release: str
     released_by: str | None
     dispatched_at: datetime | None
     dispatched_by: str | None

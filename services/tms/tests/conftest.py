@@ -1,6 +1,8 @@
 """Shared fixtures. Every test runs against a real PostgreSQL database named by DATABASE_URL."""
 import os
+import tempfile
 import time
+from pathlib import Path
 
 import jwt
 import pytest
@@ -22,7 +24,8 @@ AUDIENCE = "lsk-tms"
 KID = "tms-test-key"
 TEST_TENANT = "lsk-us"
 TRUNCATE_SQL = (
-    "TRUNCATE shipment_events, shipments, drivers, vehicles, carriers, outbox_events, processed_events "
+    "TRUNCATE shipment_events, shipments, drivers, vehicles, carriers, outbox_events, processed_events, "
+    "webhook_deliveries, webhook_subscriptions, app_users "
     "RESTART IDENTITY CASCADE"
 )
 
@@ -75,7 +78,8 @@ def session_factory(engine):
 @pytest.fixture
 def make_app(signing_key):
     def build(engine=None):
-        settings = Settings(database_url=DATABASE_URL, jwt_issuer=ISSUER, jwt_audience=AUDIENCE, jwks_url="http://unused.test/certs",
+        settings = Settings(database_url=DATABASE_URL, jwt_issuer=ISSUER, jwt_audience=AUDIENCE,
+                            signing_key_path=Path(tempfile.gettempdir()) / "tms-test-signing.pem", webhook_dispatch=False,
                             run_migrations=False)
         verifier = JwtVerifier(issuer=ISSUER, audience=AUDIENCE, key_resolver=static_key_resolver({KID: signing_key.public_key()}))
         return create_app(settings, verifier=verifier, engine=engine)

@@ -59,13 +59,11 @@ export interface Compensation {
   amount: string;
   reason: string;
   policy_reference: string;
-  status: "requested" | "approved" | "rejected" | "executed";
+  status: "requested" | "approved" | "rejected";
   requested_by: string;
   decided_by: string | null;
   decided_at: string | null;
   decision_note: string | null;
-  credit_note_id: string | null;
-  executed_at: string | null;
   created_at: string;
 }
 

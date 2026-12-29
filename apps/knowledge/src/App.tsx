@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
 import { createBrowserRouter, Navigate, Outlet, RouterProvider } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { AppShell, Notice } from "@lsk/ui";
+import { AppShell, LoginPage, Notice, session, useSession } from "@lsk/ui";
 import { Library, Search, ShieldCheck } from "lucide-react";
-import { CURATOR_ROLES, displayName, hasAnyRole, initAuth, keycloak, roleLabel, SEARCH_ROLES } from "./lib/auth";
+import {CURATOR_ROLES, displayName, hasAnyRole, roleLabel, SEARCH_ROLES } from "./lib/auth";
 import { AskPage } from "./pages/Ask";
 import { LibraryPage } from "./pages/Library";
 import { CurationPage } from "./pages/Curation";
@@ -25,7 +24,7 @@ function Layout() {
       nav={nav}
       userName={displayName()}
       roleLabel={roleLabel()}
-      onSignOut={() => keycloak.logout({ redirectUri: window.location.origin })}
+      onSignOut={() => session.logout()}
     >
       {!hasAnyRole(SEARCH_ROLES) && <Notice tone="error">Your account has no role that reads controlled documents. Ask an administrator to assign one.</Notice>}
       <Outlet />
@@ -47,21 +46,15 @@ const router = createBrowserRouter([
   },
 ]);
 
+const APP_NAME = "LSK Global Knowledge";
+const MODULE_NAME = "Controlled documents";
+const DEMO_ACCOUNTS = [{"username": "kim.knowledge", "role": "knowledge_administrator"}, {"username": "chris.service", "role": "customer_service_representative"}, {"username": "mia.manager", "role": "commercial_manager"}, {"username": "sam.sales", "role": "sales_representative"}, {"username": "ada.admin", "role": "enterprise_administrator"}];
+
 export default function App() {
-  const [ready, setReady] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-
-  useEffect(() => {
-    initAuth()
-      .then((authenticated) => {
-        if (!authenticated) keycloak.login();
-        setReady(true);
-      })
-      .catch((error: unknown) => setFailure(error instanceof Error ? error.message : "Sign-in failed"));
-  }, []);
-
-  if (failure) return <Notice tone="error">Sign-in could not complete: {failure}</Notice>;
-  if (!ready) return <p className="p-6 text-muted">Signing in…</p>;
+  const account = useSession();
+  if (!account) {
+    return <LoginPage appName={APP_NAME} moduleName={MODULE_NAME} onLogin={(username, password) => session.login(username, password)} demoAccounts={DEMO_ACCOUNTS} />;
+  }
   return (
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
