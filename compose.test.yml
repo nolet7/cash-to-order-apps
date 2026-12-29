@@ -1,0 +1,30 @@
+name: c2o-erp-test
+# Disposable test environment for the ERP service. Not used by the live lab stack in docker-compose.yml.
+#
+# Run:  docker compose -f compose.test.yml run --rm erp-tests
+#
+# Credentials below are for this throwaway test database only.
+services:
+  erp-db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: erp
+      POSTGRES_PASSWORD: erp-test-only
+      POSTGRES_DB: erp_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U erp -d erp_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  erp-tests:
+    build:
+      context: .
+      dockerfile: services/erp/Dockerfile.test
+    environment:
+      DATABASE_URL: postgresql+asyncpg://erp:erp-test-only@erp-db:5432/erp_test
+    depends_on:
+      erp-db:
+        condition: service_healthy

@@ -1,17 +1,20 @@
 # Implementation status
 
-Branch: `feature/enterprise-applications` (local). Remote `origin` is reachable; the feature branch has not been pushed yet.
+Branch: `feature/enterprise-applications` (local, tracking not yet set). Remote `origin` is reachable.
 
 Only commands that were actually run appear below. Anything not run is marked **not run**.
 
 ## Current phase
 
-**Phase 0 complete. Phase 1 in progress.**
+**Phase 0 complete. Phase 1 partially complete** (shared library and ERP skeleton built and tested on PostgreSQL; Keycloak realm, legacy contract snapshots and the Kafka producer are not yet built).
 
-## Completed
+## Commits on the feature branch
 
-- Prior work committed as `7a0dcf9`: legacy Python services moved to `backend/`, demo sign-in, React + TypeScript frontend served by nginx, compose and CI updated. Verified earlier (see results below).
-- Tracker files: `CLAUDE.md`, `IMPLEMENTATION_PLAN.md`, `IMPLEMENTATION_STATUS.md`, `docs/adr/`.
+| Commit | Content |
+|---|---|
+| `7a0dcf9` | Legacy restructure: `backend/`, `frontend/`, demo sign-in, compose and CI updates |
+| `a2fd80a` | Tracker files and ADRs 0001–0005 |
+| *(pending)* | Phase 1 shared library, ERP skeleton, test harness, `.gitattributes`, `.dockerignore` |
 
 ## Environment probes (Phase 0)
 
@@ -20,59 +23,64 @@ Only commands that were actually run appear below. Anything not run is marked **
 | Docker resources | `docker info` | 22 CPUs, 16,483,545,088 bytes (≈15.4 GiB) memory, Docker Desktop, Server 29.9.3 |
 | GitHub CLI | `gh auth status` | Logged in as `nolet7`, HTTPS protocol |
 | Remote | `git ls-remote origin` | Reachable. `main` at `faf386b`. Feature branch not yet pushed |
-| Image pull | `docker pull pgvector/pgvector:pg16` | Succeeded |
-| Image pull | `docker pull quay.io/keycloak/keycloak:26.0` | Succeeded |
-| Image pull | `docker pull apache/kafka:3.9.0` | Succeeded (KRaft, Kafka-compatible single broker) |
-| Image pull | `docker pull mcr.microsoft.com/playwright:v1.66.1-noble` | Succeeded |
+| Image pull | `docker pull pgvector/pgvector:pg16` | Succeeded (used by the ERP test database) |
+| Image pull | `docker pull quay.io/keycloak/keycloak:26.0` | Succeeded. Keycloak realm **not yet configured** |
+| Image pull | `docker pull apache/kafka:3.9.0` | Succeeded. Broker **not yet used** |
+| Image pull | `docker pull mcr.microsoft.com/playwright:v1.66.1-noble` | Succeeded. Playwright **not yet run** |
 | Image pull | `docker pull minio/minio:latest` | **Failed**: pull access denied (Docker Hub) |
 | Image pull | `docker pull quay.io/minio/minio:latest` | **Failed**: HTTP 401 from quay.io. MinIO blocked; needed in Phase 6 |
-| Python package index (inside `python:3.12-slim`) | `pip index versions` | sqlalchemy 2.1.10 (mandate requires 2.0 → pin `>=2.0,<2.1`), alembic 1.20.1, asyncpg 0.32.0, pyjwt 2.15.1, aiokafka 0.15.0, prometheus-client 0.27.0, opentelemetry-sdk 1.46.2, pgvector 0.5.1 |
-| npm registry | `npm view <pkg> version` | tailwindcss 4.3.5, react-router 8.5.5, @tanstack/react-query 5.109.0, recharts 3.11.3, @playwright/test 1.66.1. **Peer dependency checks not yet run** |
-| Playwright browser on host | `npx playwright@1.66.1 install chromium` | **Timed out at 300 s**. Not retried on host. Plan is to run Playwright in the MCR image |
-| Pre-existing local images | `docker images` | `lsk-keycloak:phase4-local`, several `quay.io/keycloak/keycloak` tags and a `pgvector/pgvector:<none>` image were already present before this session. Not created or used by this work |
+| Python package index (inside `python:3.12-slim`) | `pip index versions` | sqlalchemy 2.1.10 (mandate requires 2.0, so the services pin `>=2.0,<2.1`), alembic 1.20.1, asyncpg 0.32.0, pyjwt 2.15.1, aiokafka 0.15.0, prometheus-client 0.27.0, opentelemetry-sdk 1.46.2, pgvector 0.5.1 |
+| npm registry | `npm view <pkg> version` | tailwindcss 4.3.5, react-router 8.5.5, @tanstack/react-query 5.109.0, recharts 3.11.3, @playwright/test 1.66.1. **Peer checks not run** |
+| Playwright browser on host | `npx playwright@1.66.1 install chromium` | **Timed out at 300 s**. Not retried on host |
+| Pre-existing local images | `docker images` | `lsk-keycloak:phase4-local`, several Keycloak tags, and a `pgvector/pgvector:<none>` image were already present before this session. Not created or used by this work |
 
-## Verification of the previous restructure (commit `7a0dcf9`)
+## Phase 1 results
 
-Run earlier in this session, before the commit:
+Commands run, all inside containers (host pip is blocked by TLS interception):
 
-- `docker compose config --quiet`: passed.
-- Backend: 19 pytest tests passed inside `python:3.12-slim` (`pytest -q`).
-- Frontend: `npm run build` (tsc + vite) passed.
-- Compose: all nine containers healthy after `down`, volume reset, and rebuild.
-- HTTP: `/` 200; unauthenticated `/api/auth/me` 401; bad login 401; good login 200 with HttpOnly cookie; customer-service dispatch 403; logout then request 401.
-- Browser (Chrome DevTools MCP): wrong password rejected; login; ORD-10245 loaded; shipment update; CRM case created; policy search; sign-out. Console errors: only the expected pre-login 401 probes. Form-field `name` warnings were fixed afterward and rebuilt with the frontend build; the browser was not rerun after that fix.
-- Healthcheck bug found and fixed: `localhost` resolves to `::1` in busybox; healthcheck now uses `127.0.0.1`. Verified frontend healthy.
+- `docker run --rm python:3.12-slim ... pip install -e . && pytest -q` in `libs/`: **16 passed** (before the final config tweak; see the final run below).
+- `docker compose -f compose.test.yml run --build --rm erp-tests`: runs the library suite and then the ERP suite against a real `pgvector/pgvector:pg16` PostgreSQL. Final run: **16 passed** (libs), **25 passed** (ERP), exit code **0**.
+- Failure found and fixed during this phase:
+  - `Protocol` imported from `collections.abc` (it is in `typing`). Fixed.
+  - `unit_price` echoed `30.00` on create but read back as `30.0000` (ADR 0005 consistency). Fixed by storing quantized prices. Covered by `test_create_order_computes_decimal_total_and_returns_201`.
 
-## Phase 1 progress
+### Checklist against the Phase 1 exit criteria
 
-Not yet started in code. See the Phase 1 checklist below.
+| Criterion | Status | Evidence |
+|---|---|---|
+| Alembic upgrade runs at start | Done | `erp/app.py` lifespan runs `run_migrations` when `RUN_MIGRATIONS` is set. `test_migrations.py` covers upgrade and downgrade round-trip |
+| `/healthz` separate from `/readyz`, which checks DB | Done | `test_health_and_metrics_are_public`; `test_readiness_reports_unavailable_database_without_leaking_details` (503, no credential text) |
+| `/metrics` works | Done | `test_health_and_metrics_are_public` checks `c2o_http_requests_total` |
+| JWT rejects bad signature, wrong `iss`, wrong `aud`, expired token | Done | `libs/tests/test_security.py` (parametrized, including `alg=none`, unknown `kid`, missing tenant); `test_api.py` for audience, expiry and issuer through HTTP |
+| Role and tenant from claims, not parameters | Done | `test_tenant_comes_from_token_not_from_request` (extra field rejected); `test_other_tenant_cannot_read_order`; `test_roles_are_never_taken_from_unvalidated_input` |
+| Keycloak realm with audience mapper; `iss` verified from host and from compose network | **Not done** | Image pulled; realm not written. The tests use a locally generated key and a static key set |
+| Outbox row in the same transaction as the entity | Done | `test_order_and_outbox_row_commit_together`; `test_rollback_leaves_neither_order_nor_event` |
+| Relay publishes the outbox | Partly done | `relay_pending` publishes through a `Protocol` and is tested with a recording publisher, including failure and retry. **No Kafka producer yet** |
+| Idempotent consumer test | Done | `test_duplicate_delivery_runs_handler_once`; `test_failed_handler_leaves_no_marker_so_retry_succeeds` |
+| Correlation ID propagates | Partly done | Echoed on the response; written to the outbox row and envelope (`test_outbox_row_shares_correlation_id_with_response`). No outbound HTTP calls exist yet to test propagation through |
+| Log redaction test | Done | `libs/tests/test_logs_and_events.py::test_sensitive_fields_and_bearer_text_are_redacted` |
+| Tests against real PostgreSQL | Done | `compose.test.yml`; no SQLite |
+| §16 contract snapshot tests for legacy routes | **Not done** | Planned for the first replacement (ADR 0004). Legacy stack not changed in this phase |
+| Decimal serialization enforced (ADR 0005) | Partly done | `/v2` money as strings is tested. The `/v1` numeric shape does not exist in the ERP skeleton yet |
 
-- [ ] `libs/` package: JWT validation against JWKS
-- [ ] `libs/`: correlation ID middleware
-- [ ] `libs/`: JSON logging with redaction
-- [ ] `libs/`: Prometheus metrics and `/metrics`
-- [ ] `libs/`: outbox table and relay
-- [ ] `libs/`: event envelope with versioning and idempotency key
-- [ ] `services/erp`: Alembic migration, one entity, `/healthz`, `/readyz`
-- [ ] Postgres-backed pytest container suite
-- [ ] JWT negative tests with generated RSA key and JWKS stub
-- [ ] Outbox atomicity test
-- [ ] Idempotent consumer test
-- [ ] Log redaction test
-- [ ] §16 contract snapshot tests for the legacy routes
-- [ ] Keycloak realm with audience mapper; `iss` verified from host and from compose network
+Test counts are from the last execution above. Coverage percentages were **not measured**.
+
+## What is running
+
+- The live lab stack (`docker-compose.yml`) is unchanged by this phase. The ERP skeleton is **not** in it, because it would conflict with the legacy ERP on port 8101 (ADR 0004). The live stack was last verified in the previous session.
+- `compose.test.yml` is a separate project (`c2o-erp-test`) and was torn down with `down -v` after the final run.
 
 ## Blockers and open risks
 
-- **MinIO** cannot be pulled from Docker Hub or quay.io here. Phase 6 needs an alternative source or a different S3-compatible server.
-- **Playwright on host** timed out. Using the MCR image instead.
-- **Keycloak** `iss` will differ between host and container. Needs verification when the realm is added.
-- **Legacy consumers** (portal BFF and AI repository) will break when ERP enforces JWT. The BFF must switch to a service-account token in the same commit.
-- **Decimal serialization** change would break `unit_price: 30.0` style numbers. ADR 0005 decides this.
-- The mandate is far larger than one session. Phases 2–12 remain.
+- **MinIO** cannot be pulled from Docker Hub or quay.io. Phase 6 needs another source.
+- **Playwright on the host** timed out. Plan is to run it in the Microsoft Playwright image (pulled successfully).
+- **Keycloak** issuer behaviour is unverified until the realm is running.
+- **Legacy consumers** (portal BFF and the AI repository) are unaffected by this phase. JWT enforcement on the real ERP port will require the BFF to switch to client-credentials tokens in the same change.
+- The mandate covers far more than one session. Phases 2–12 are not started.
 
 ## Next actions
 
-1. Write ADRs 0001–0005.
-2. Build the Phase 1 `libs/` and ERP skeleton; run the Postgres container tests.
-3. Record results here and commit.
+1. Keycloak realm `lsk-enterprise` with an audience mapper; verify `iss` from the host and from inside the compose network, and record the result here.
+2. Capture §16 contract snapshots from the live legacy stack under `contracts/legacy/` before any replacement.
+3. Kafka producer behind the `EventPublisher` protocol, using `apache/kafka:3.9.0`, and a broker-backed relay test.
+4. Then Phase 2 (ERP complete).
