@@ -2,6 +2,13 @@
 
 Status: review complete for the templates in `infrastructure/aws/bootstrap-iam/`. **No IAM resource has been created or changed.** Bootstrap execution needs explicit approval.
 
+## 0. Update: validation and Finding 3 (this revision)
+
+- **Access Analyzer (IDENTITY_POLICY) on all four identity policies:** no errors remain. Fixed: four non-existent Budgets actions removed; wildcard `ec2:Delete*` and `elasticloadbalancing:*` replaced with explicit lists so tag conditions apply to actions that support them; route and association actions moved to a region-scoped statement. Remaining suggestions are REDUNDANT_RESOURCE on S3 object and log-group ARNs, accepted: both forms are needed for object-level and log-stream actions, and the broader ARN covers the narrower one.
+- **Access Analyzer (trust policy):** the role trust policy reports MISSING_RESOURCE, which is expected because trust policies carry no Resource element. An equivalent copy with the role ARN as Resource was validated with no findings.
+- The temporary validation grant (`LSKIAMPolicyValidation`) was attached for validation only and has been detached and deleted. It was a customer-managed policy, not the inline policy requested, because the user's inline policy size quota (2,048 bytes) was exceeded.
+- **Finding 3 (Pod Identity association):** AWS documents that creating a Pod Identity association requires `iam:PassRole` on the role, with `iam:PassedToService = pods.eks.amazonaws.com`. The deployment policy allows PassRole only on project-named roles and only for those services. The risk is mitigated by design. It is **not yet verified** by simulation, because the deployment role does not exist yet. Verification (no cluster needed): after bootstrap, simulate `iam:PassRole` on a non-project role (for example a MediNotes role) with `iam:PassedToService = pods.eks.amazonaws.com`, expecting an implicit or explicit deny, and on a project role, expecting allow. No EKS cluster is created until this passes.
+
 ## 1. What was checked
 
 - Rendered copies (`~/.lsk-config/iam/`, outside the repository) compared with the templates after normalising the account and region: all six files match.
