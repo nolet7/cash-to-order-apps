@@ -25,8 +25,10 @@ Blocker: **the Billing Budget API is not enabled.** Creating the budget requires
 
 - Command: `terraform plan` in a scratch copy with a local, empty state (the GCS state bucket does not exist; creating it needs its own approval).
 - Result: **124 to add, 0 to change, 0 to destroy.**
-- Plan binary SHA-256: `ba88aedcc9bc20bbbd1c02817ea72726ffc4a415c53f8ea8408e2aff67f329a6`
-- Summary SHA-256: `5b1b5ff804d08e2bac2d2bbd736e8df30b3e735432eb6c1c06c275161bc1884c`
+- **Current plan (regenerated against the remote GCS state, with the corrected budget thresholds):**
+  - Plan binary SHA-256: `5add56dd7af8c0d587d86c7ebab5adebcd1cce671d9ac38be7b283851b78664b`
+  - Summary SHA-256: `42fad5511a662d25982824d94ce2f3546e9ef3a37f62fab2a2873c8d940c1b52`
+- The earlier plan (local empty state, budget thresholds 0.8/1.0) is superseded and must not be applied.
 - Stored outside the repository (local, not committed).
 
 **This plan must be regenerated against the real remote state before apply.** The saved binary is for review.
@@ -41,14 +43,14 @@ Security review of the plan:
 - No service account keys are created.
 
 Deletion-sensitive items to decide before teardown:
-- `google_kms_crypto_key` has `prevent_destroy = true`. **A destroy plan will fail until this is changed.** Recommendation: remove it for this environment and record the decision.
+- `google_kms_crypto_key` `prevent_destroy` has been **removed on the owner's approval**, so teardown can complete. Google does not delete KMS keys: destroy removes the key from Terraform state, the key stays in the project, and its versions can be scheduled for destruction separately. Re-add the protection before any production use, because the module is shared.
 - Cloud SQL `deletion_protection = false` (development). Good for teardown.
 
 ## 3. Blockers and manual actions
 
 1. Enable `cloudkms` and `billingbudgets` APIs (apply does this; needs approval).
 2. Create the GCS state bucket (separate bootstrap approval).
-3. Decide on `prevent_destroy` for the KMS key before teardown.
+3. `prevent_destroy` on the KMS key: removed on approval (see section 2).
 4. After apply: create seven A records at GoDaddy (one per reserved IP; see DNS_RECORDS_REQUIRED.md). Google-managed certificates issue only after these resolve; allow up to about an hour.
 5. Check CAA at GoDaddy (lookup tool here cannot query CAA).
 6. Review SPF for `tech-reliant.com` with the mail owner (Microsoft 365 mail is not covered by `-all`).
@@ -135,7 +137,7 @@ Suspend procedure (presented, not run): delete the Ingress objects (removes load
 
 - Rollback one application: `scripts/gcp/rollback.sh <app> [revision]`.
 - Database: labelled backup before changes (`scripts/gcp/db-backup.sh`); restore by point-in-time clone (`docs/gcp/RESTORE.md`).
-- Teardown: `scripts/gcp/teardown.sh development` plans destruction; destruction needs the approval hash of the reviewed destroy plan. **Requires the `prevent_destroy` decision first.**
+- Teardown: `scripts/gcp/teardown.sh development` plans destruction; destruction needs the approval hash of the reviewed destroy plan. The KMS `prevent_destroy` blocker has been removed.
 - Leftovers after destroy: the KMS key ring cannot be deleted and the key remains (no meaningful cost); Cloud SQL backups are removed with the instance unless retained; Secret Manager secrets are removed. Verify with the checklist in TEARDOWN_GUIDE.md.
 
 ## 11. Approval requested

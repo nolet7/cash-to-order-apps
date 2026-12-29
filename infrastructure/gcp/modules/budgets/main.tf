@@ -24,13 +24,11 @@ resource "google_billing_budget" "this" {
     }
   }
 
-  threshold_rules {
-    threshold_percent = 0.8
-  }
-
-  threshold_rules {
-    threshold_percent = 1.0
-    spend_basis       = "FORECASTED_SPEND"
+  dynamic "threshold_rules" {
+    for_each = var.alert_thresholds
+    content {
+      threshold_percent = threshold_rules.value
+    }
   }
 
   all_updates_rule {
@@ -61,4 +59,10 @@ variable "amount" {
 
 variable "alert_emails" {
   type = list(string)
+}
+
+# Fractions of the budget that trigger actual-spend notifications: 25, 50 and 100 dollars of a 100-dollar budget.
+variable "alert_thresholds" {
+  type    = list(number)
+  default = [0.25, 0.5, 1.0]
 }
