@@ -1,0 +1,38 @@
+# GKE overlay shared by all seven applications. Real values (project, static IP name, service account, hostname) are
+# filled by scripts/gcp/render-values.sh from Terraform outputs. Placeholders here are obvious on purpose.
+image:
+  repository: "REGION-docker.pkg.dev/PROJECT_ID/lsk/APPLICATION"
+  pullPolicy: IfNotPresent
+
+ingress:
+  enabled: true
+  className: gce
+  # TLS is terminated by a Google-managed certificate (one per host), not by a Kubernetes TLS secret.
+  tls: false
+  annotations:
+    kubernetes.io/ingress.global-static-ip-name: "STATIC_IP_NAME"
+    kubernetes.io/ingress.allow-http: "false"
+  managedCertificate:
+    enabled: true
+
+networkPolicy:
+  enabled: true
+  # Google Front End and health check source ranges. Only these reach the application port.
+  ingressCidrs: ["130.211.0.0/22", "35.191.0.0/16"]
+  # Cloud SQL private IP range reserved by Terraform (networking module).
+  databaseCidrs: ["10.64.0.0/16"]
+  databasePort: 5432
+
+secrets:
+  externalSecret:
+    enabled: true
+    secretStoreName: "gcp-secret-manager"
+    remoteKey: "lsk-development-APPLICATION-runtime"
+
+persistence:
+  enabled: true
+  size: 5Gi
+  storageClass: standard-rwo
+
+config:
+  seedProfile: "light"

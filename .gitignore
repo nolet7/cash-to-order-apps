@@ -17,3 +17,4 @@ apps/tms/dist/
 apps/crm/dist/
 apps/knowledge/dist/
 apps/*/dist/
+deployment/gcp/generated/

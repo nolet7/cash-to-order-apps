@@ -2,5 +2,5 @@
 application:
   name: erp
   port: 8101
-  hostname: erp.rtellus-maint.com
+  hostname: erp.tech-reliant.com
   namespace: lsk-erp

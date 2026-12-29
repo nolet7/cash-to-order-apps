@@ -1,5 +1,5 @@
 application:
   name: tms
   port: 8103
-  hostname: tms.rtellus-maint.com
+  hostname: tms.tech-reliant.com
   namespace: lsk-tms

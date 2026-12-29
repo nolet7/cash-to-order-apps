@@ -1,7 +1,7 @@
 application:
   name: analytics
   port: 8106
-  hostname: analytics.rtellus-maint.com
+  hostname: analytics.tech-reliant.com
   namespace: lsk-analytics
 # Analytics needs more memory for the training jobs and the data lake.
 resources:

@@ -57,6 +57,9 @@ ingress:
   className: ""             # set by the overlay (alb for AWS, gce for GCP when Ingress is used)
   annotations: {}           # provider annotations: shared group, certificate, redirect
   tls: true
+  # GKE only: one Google-managed certificate per application host, referenced from the Ingress.
+  managedCertificate:
+    enabled: false
 
 service:
   type: ClusterIP
@@ -90,6 +93,7 @@ persistence:
 serviceAccount:
   create: true
   name: ""                  # defaults to the application name (matches the Pod Identity association)
+  annotations: {}           # GKE: iam.gke.io/gcp-service-account, set by the GCP overlay
 
 podLabels:
   app.kubernetes.io/part-of: lsk-enterprise

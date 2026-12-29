@@ -1,5 +1,5 @@
 application:
   name: crm
   port: 8104
-  hostname: crm.rtellus-maint.com
+  hostname: crm.tech-reliant.com
   namespace: lsk-crm
