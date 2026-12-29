@@ -22,6 +22,9 @@ terraform {
 provider "google" {
   project = var.project_id
   region  = var.region
+  # Billing Budget and other billing calls need an explicit quota project when running under application default credentials.
+  user_project_override = true
+  billing_project       = var.project_id
 
   default_labels = {
     project     = "lsk"
