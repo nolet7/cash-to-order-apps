@@ -35,12 +35,20 @@
         "ec2:AuthorizeSecurityGroupIngress",
         "ec2:RevokeSecurityGroupIngress",
         "ec2:DeleteSecurityGroup",
-        "elasticloadbalancing:*",
-        "iam:CreateServiceLinkedRole"
+        "elasticloadbalancing:*"
       ],
       "Resource": "*",
       "Condition": {
         "StringEquals": { "aws:ResourceTag/elbv2.k8s.aws/cluster": "lsk-development" }
+      }
+    },
+    {
+      "Sid": "LoadBalancerServiceLinkedRole",
+      "Effect": "Allow",
+      "Action": "iam:CreateServiceLinkedRole",
+      "Resource": "arn:aws:iam::__ACCOUNT_ID__:role/aws-service-role/elasticloadbalancing.amazonaws.com/*",
+      "Condition": {
+        "StringEquals": { "iam:AWSServiceName": "elasticloadbalancing.amazonaws.com" }
       }
     },
     {

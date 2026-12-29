@@ -23,7 +23,7 @@ Key controls:
 - **Region:** project-created resources are limited to `us-east-2` by `aws:RequestedRegion`.
 - **Project tag:** creation requires `project = lsk` on resources that accept tags; modification and deletion require the same resource tag.
 - **Names:** roles, buckets, secrets, databases, clusters and budgets must start with `lsk-development`.
-- **Privilege escalation:** pod and platform roles can be created only with the boundary attached. The boundary caps their permissions, including inline policies. EKS cluster and node roles cannot take a boundary (AWS-managed policies would be cut down), so for those two roles the deployment role may attach only five AWS-managed EKS policies and may not write inline policies.
+- **Privilege escalation:** pod and platform roles can be created only with the boundary attached. The boundary caps their permissions, including inline policies. EKS cluster and node roles are not given a boundary in this design. AWS allows one (eksctl exposes `serviceRolePermissionsBoundary`), but a boundary intersects with the attached managed policies, so it would have to allow every action those policies need. That is a design cost, not a service prohibition, and it is recorded as an option in docs/aws/IAM_SECURITY_REVIEW.md. Until it is written, the deployment role may attach only five AWS-managed EKS policies to those roles and may not write inline policies on them.
 - **Hard stops:** no organisation, billing or account changes; no IAM users, access keys, login profiles, groups or identity providers.
 - **Size:** each policy is below the 6,144 non-whitespace character limit (checked by `check_policies.py`).
 
