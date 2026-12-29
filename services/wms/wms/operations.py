@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from c2o_common.events import EventEnvelope
 from c2o_common.persistence import enqueue
 from wms.models import Balance, Item, Warehouse
-from wms.ops_models import Bin, CycleCount, DamageReport, LotBalance, Receipt, ReceiptLine, Return, Transfer
+from wms.ops_models import Bin, CycleCount, DamageReport, LotBalance, Receipt, ReceiptLine, ReplenishmentTask, Return, Transfer
 from wms.service import DomainError, _balance, _movement, _warehouse
 
 SELLABLE = ("RECEIVING", "STORAGE", "PICK")
@@ -370,3 +370,56 @@ async def take_stock(session: AsyncSession, tenant_id: str, warehouse_id: str, s
 async def add_adjustment_lot(session: AsyncSession, tenant_id: str, warehouse_id: str, sku: str, quantity: int) -> None:
     storage = await _first_bin(session, tenant_id, warehouse_id, "STORAGE")
     await _add_lot(session, tenant_id, warehouse_id, sku, ADJUSTMENT_LOT, storage.id, quantity)
+
+
+async def replenishment_suggestions(session: AsyncSession, *, tenant_id: str) -> list[dict[str, Any]]:
+    """Warehouse and SKU pairs whose available stock (on hand less allocated) is below the SKU's reorder point.
+    A pair with an open task is not suggested again."""
+    rows = (await session.execute(select(Balance, Item).join(Item, Item.sku == Balance.sku).where(
+        Balance.tenant_id == tenant_id, Item.reorder_point > 0))).all()
+    open_pairs = set((await session.execute(select(ReplenishmentTask.warehouse_id, ReplenishmentTask.sku).where(
+        ReplenishmentTask.tenant_id == tenant_id, ReplenishmentTask.status == "open"))).all())
+    suggestions = []
+    for balance, item in rows:
+        available = balance.on_hand - balance.allocated
+        if available >= item.reorder_point or (balance.warehouse_id, balance.sku) in open_pairs:
+            continue
+        quantity = item.replenishment_quantity or item.reorder_point
+        suggestions.append({"warehouse_id": balance.warehouse_id, "sku": balance.sku, "available": available,
+                            "reorder_point": item.reorder_point, "suggested_quantity": quantity})
+    return sorted(suggestions, key=lambda row: (row["warehouse_id"], row["sku"]))
+
+
+async def create_replenishment_task(session: AsyncSession, *, tenant_id: str, warehouse_id: str, sku: str, quantity: int,
+                                    actor: str) -> ReplenishmentTask:
+    await _warehouse(session, tenant_id, warehouse_id)
+    await _item(session, tenant_id, sku)
+    existing = await session.scalar(select(ReplenishmentTask.id).where(
+        ReplenishmentTask.tenant_id == tenant_id, ReplenishmentTask.warehouse_id == warehouse_id,
+        ReplenishmentTask.sku == sku, ReplenishmentTask.status == "open"))
+    if existing:
+        raise DomainError(409, "task_open", f"An open replenishment task already exists for {sku} at {warehouse_id}")
+    number = (await session.execute(text("SELECT nextval('replenishment_seq')"))).scalar_one()
+    task = ReplenishmentTask(id=f"REP-{number}", tenant_id=tenant_id, warehouse_id=warehouse_id, sku=sku, quantity=quantity,
+                             status="open", created_by=actor, created_at=_now())
+    session.add(task)
+    await session.flush()
+    return task
+
+
+async def complete_replenishment_task(session: AsyncSession, *, tenant_id: str, task_id: str, actor: str,
+                                      correlation_id: str) -> ReplenishmentTask:
+    """Receiving the replenishment stock is a normal receipt, so it moves the balance and the lot together."""
+    task = (await session.execute(select(ReplenishmentTask).where(ReplenishmentTask.id == task_id, ReplenishmentTask.tenant_id == tenant_id)
+                                  .with_for_update())).scalar_one_or_none()
+    if task is None:
+        raise DomainError(404, "task_not_found", "Replenishment task not found")
+    if task.status != "open":
+        raise DomainError(409, "invalid_transition", "Only open replenishment tasks can be completed")
+    receipt = await receive(session, tenant_id=tenant_id, warehouse_id=task.warehouse_id, supplier_reference=f"REPL-{task.id}",
+                            lines=[{"sku": task.sku, "lot_number": task.id, "quantity": task.quantity, "expiry": None}],
+                            actor=actor, correlation_id=correlation_id)
+    task.status, task.completed_by, task.completed_at, task.receipt_id = "completed", actor, _now(), receipt.id
+    await session.flush()
+    return task
+

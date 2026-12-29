@@ -108,10 +108,14 @@ class DashboardOut(BaseModel):
     inventory_availability: list[dict[str, Any]]
     orders_by_status: dict[str, int]
     pending_picks: int
+    pending_pick_units: int
     awaiting_dispatch: int
     dispatched_orders: int
     fulfilment_rate_percent: str
-    stock_shortages: list[str]
+    picking_accuracy_percent: str
+    average_hours_to_dispatch: str | None
+    stock_shortages: list[dict[str, Any]]
+    warehouse_utilisation: list[dict[str, Any]]
     allocated_share_by_warehouse: list[dict[str, Any]]
 
 

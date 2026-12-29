@@ -140,4 +140,22 @@ class Return(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
-OPS_TABLES = (Bin, LotBalance, Receipt, ReceiptLine, Transfer, CycleCount, DamageReport, Return)
+class ReplenishmentTask(Base):
+    __tablename__ = "replenishment_tasks"
+    __table_args__ = (CheckConstraint("quantity > 0", name="ck_replenishment_quantity"),
+                      CheckConstraint("status IN ('open', 'completed')", name="ck_replenishment_status"))
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), index=True)
+    warehouse_id: Mapped[str] = mapped_column(String(32), ForeignKey("warehouses.id"))
+    sku: Mapped[str] = mapped_column(String(64), ForeignKey("items.sku"))
+    quantity: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(12))
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    completed_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    receipt_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
+
+
+OPS_TABLES = (Bin, LotBalance, Receipt, ReceiptLine, Transfer, CycleCount, DamageReport, Return, ReplenishmentTask)

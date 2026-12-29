@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from c2o_common.context import accept_correlation_id, current_correlation_id
 from c2o_common.security import Principal, require_roles
 from wms import operations
-from wms.ops_models import Bin, CycleCount, DamageReport, Receipt, ReceiptLine, Return, Transfer
+from wms.ops_models import Bin, CycleCount, DamageReport, Receipt, ReceiptLine, ReplenishmentTask, Return, Transfer
 from wms.service import DomainError
 
 router = APIRouter(prefix="/v2", tags=["v2"])
@@ -252,3 +252,42 @@ async def list_damage(session: SessionDep, principal: Annotated[Principal, Depen
     rows = (await session.execute(select(DamageReport).where(DamageReport.tenant_id == principal.tenant_id).order_by(DamageReport.id.desc()).limit(100))).scalars().all()
     return {"items": [{"id": d.id, "warehouse_id": d.warehouse_id, "sku": d.sku, "lot_number": d.lot_number, "quantity": d.quantity, "reason": d.reason}
                       for d in rows]}
+
+
+class ReplenishmentIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    warehouse_id: str = Field(min_length=3, max_length=32)
+    sku: str = Field(min_length=2, max_length=64)
+    quantity: int = Field(gt=0, le=1_000_000)
+
+
+@router.get("/replenishment/suggestions", summary="Warehouse and SKU pairs whose available stock is below the reorder point")
+async def replenishment_suggestions(session: SessionDep, principal: Annotated[Principal, Depends(require_roles(*READ_ROLES))]) -> dict:
+    return {"items": await operations.replenishment_suggestions(session, tenant_id=principal.tenant_id)}
+
+
+@router.get("/replenishment/tasks", summary="Replenishment tasks")
+async def list_replenishment_tasks(session: SessionDep, principal: Annotated[Principal, Depends(require_roles(*READ_ROLES))]) -> dict:
+    rows = (await session.execute(select(ReplenishmentTask).where(ReplenishmentTask.tenant_id == principal.tenant_id)
+                                  .order_by(ReplenishmentTask.id.desc()).limit(200))).scalars().all()
+    return {"items": [{"id": t.id, "warehouse_id": t.warehouse_id, "sku": t.sku, "quantity": t.quantity, "status": t.status,
+                       "created_by": t.created_by, "completed_by": t.completed_by, "receipt_id": t.receipt_id} for t in rows]}
+
+
+@router.post("/replenishment/tasks", status_code=201, summary="Open a replenishment task (one open task per warehouse and SKU)")
+async def create_replenishment_task(payload: ReplenishmentIn, request: Request, principal: Annotated[Principal, Depends(require_roles(*WORK_ROLES))]) -> dict:
+    async def action(session):
+        t = await operations.create_replenishment_task(session, tenant_id=principal.tenant_id, warehouse_id=payload.warehouse_id,
+                                                       sku=payload.sku, quantity=payload.quantity, actor=_actor(principal))
+        return {"id": t.id, "status": t.status, "warehouse_id": t.warehouse_id, "sku": t.sku, "quantity": t.quantity}
+    return await _write(request, action)
+
+
+@router.post("/replenishment/tasks/{task_id}/complete", summary="Complete a task: the replenishment stock is received as a normal receipt")
+async def complete_replenishment_task(task_id: str, request: Request, principal: Annotated[Principal, Depends(require_roles(*WORK_ROLES))]) -> dict:
+    async def action(session):
+        t = await operations.complete_replenishment_task(session, tenant_id=principal.tenant_id, task_id=task_id,
+                                                         actor=_actor(principal), correlation_id=_correlation())
+        return {"id": t.id, "status": t.status, "receipt_id": t.receipt_id}
+    return await _write(request, action)
+

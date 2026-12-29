@@ -312,14 +312,49 @@ async def dashboard(session: AsyncSession, *, tenant_id: str) -> dict[str, Any]:
         select(Balance.warehouse_id, func.sum(Balance.on_hand), func.sum(Balance.allocated))
         .where(Balance.tenant_id == tenant_id).group_by(Balance.warehouse_id).order_by(Balance.warehouse_id)
     )
+    from wms.ops_models import Bin, LotBalance
+
+    shortages = [
+        {"warehouse_id": wid, "sku": sku, "available": int(on_hand) - int(allocated), "reorder_point": reorder_point}
+        for wid, sku, on_hand, allocated, reorder_point in (await session.execute(
+            select(Balance.warehouse_id, Balance.sku, Balance.on_hand, Balance.allocated, Item.reorder_point)
+            .join(Item, Item.sku == Balance.sku).where(Balance.tenant_id == tenant_id, Item.reorder_point > 0,
+                                                       Balance.on_hand - Balance.allocated < Item.reorder_point)
+            .order_by(Balance.warehouse_id, Balance.sku))).all()
+    ]
+    picked = (await session.execute(
+        select(func.coalesce(func.sum(FulfilmentLine.picked), 0), func.coalesce(func.sum(FulfilmentLine.allocated), 0))
+        .join(FulfilmentOrder, FulfilmentOrder.id == FulfilmentLine.order_id)
+        .where(FulfilmentOrder.tenant_id == tenant_id, FulfilmentOrder.status == "dispatched"))).one()
+    pending_units = await session.scalar(
+        select(func.coalesce(func.sum(FulfilmentLine.allocated - FulfilmentLine.picked), 0))
+        .join(FulfilmentOrder, FulfilmentOrder.id == FulfilmentLine.order_id)
+        .where(FulfilmentOrder.tenant_id == tenant_id, FulfilmentOrder.status.in_(("allocated", "picking"))))
+    timings = (await session.execute(select(FulfilmentOrder.created_at, FulfilmentOrder.dispatched_at).where(
+        FulfilmentOrder.tenant_id == tenant_id, FulfilmentOrder.status == "dispatched", FulfilmentOrder.dispatched_at.is_not(None)))).all()
+    hours = [(dispatched - created).total_seconds() / 3600 for created, dispatched in timings if created]
+    capacity = dict((await session.execute(select(Bin.warehouse_id, func.sum(Bin.capacity)).where(Bin.tenant_id == tenant_id)
+                                           .group_by(Bin.warehouse_id))).all())
+    stored = dict((await session.execute(select(Bin.warehouse_id, func.sum(LotBalance.on_hand)).select_from(LotBalance).join(Bin, Bin.id == LotBalance.bin_id)
+                                         .where(LotBalance.tenant_id == tenant_id, Bin.zone != "DAMAGE")
+                                         .group_by(Bin.warehouse_id))).all())
+    utilisation_by_bins = [
+        {"warehouse_id": wid, "stored_units": int(stored.get(wid, 0) or 0), "capacity_units": int(cap or 0),
+         "utilisation_percent": str(round(int(stored.get(wid, 0) or 0) * 100 / int(cap), 1)) if cap else "0.0"}
+        for wid, cap in sorted(capacity.items())
+    ]
     return {
         "inventory_availability": availability,
         "orders_by_status": by_status,
         "pending_picks": by_status.get("allocated", 0) + by_status.get("picking", 0),
+        "pending_pick_units": int(pending_units or 0),
         "awaiting_dispatch": by_status.get("packed", 0),
         "dispatched_orders": dispatched,
         "fulfilment_rate_percent": str(round(dispatched * 100 / total, 1) if total else 0.0),
-        "stock_shortages": [row["sku"] for row in availability if row["available"] < 1000],
+        "picking_accuracy_percent": str(round(int(picked[0]) * 100 / int(picked[1]), 1)) if int(picked[1]) else "0.0",
+        "average_hours_to_dispatch": str(round(sum(hours) / len(hours), 1)) if hours else None,
+        "warehouse_utilisation": utilisation_by_bins,
+        "stock_shortages": shortages,
         "allocated_share_by_warehouse": [
             {"warehouse_id": wid, "on_hand": int(on_hand), "allocated": int(allocated),
              "allocated_percent": str(round(int(allocated) * 100 / int(on_hand), 1)) if on_hand else "0.0"}

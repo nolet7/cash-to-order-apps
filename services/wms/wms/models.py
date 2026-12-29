@@ -31,6 +31,8 @@ class Item(Base):
     tenant_id: Mapped[str] = mapped_column(String(64), index=True)
     description: Mapped[str] = mapped_column(String(160))
     uom: Mapped[str] = mapped_column(String(12))
+    reorder_point: Mapped[int] = mapped_column(Integer, default=0)
+    replenishment_quantity: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class Balance(Base):
