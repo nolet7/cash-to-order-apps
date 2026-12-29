@@ -150,6 +150,7 @@ async def upload_dataset(name: str, request: Request, session: SessionDep, princ
                "null_counts": {c: int(frame[c].isna().sum()) for c in frame.columns}}
     session.add(JobRecord(tenant_id=principal.tenant_id, kind="upload", target=name, status="succeeded", actor=_actor(principal),
                           detail={"filename": file.filename, "quality": quality}, finished_at=service._now()))
+    service.emit(session, principal.tenant_id, "dataset.updated", f"{name}:upload", {"name": name, "layer": "bronze", "row_count": int(len(frame))})
     await session.commit()
     return {"name": name, "layer": "bronze", "row_count": int(len(frame)), "columns": columns, "quality": quality}
 

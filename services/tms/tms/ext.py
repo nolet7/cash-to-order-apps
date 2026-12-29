@@ -50,6 +50,29 @@ async def record_exception(session: AsyncSession, shipment: Shipment, exception_
     return row
 
 
+async def backfill_exception_history(session: AsyncSession, tenant_id: str) -> int:
+    """Shipments whose exception was recorded before the history table existed get one history row. Idempotent.
+
+    A shipment that has already been delivered or cancelled has nothing left to resolve, so its row is closed.
+    """
+    shipments = (await session.execute(select(Shipment).where(Shipment.tenant_id == tenant_id, Shipment.exception_type.is_not(None)))).scalars().all()
+    created = 0
+    for shipment in shipments:
+        already = await session.scalar(select(func.count()).select_from(ShipmentException).where(ShipmentException.shipment_id == shipment.id))
+        if already:
+            continue
+        closed = shipment.status in ("delivered", "cancelled")
+        session.add(ShipmentException(
+            tenant_id=tenant_id, shipment_id=shipment.id, exception_type=shipment.exception_type, detail=(shipment.exception or shipment.exception_type)[:300],
+            reported_by="seed", reported_at=shipment.updated_at or _now(), status="resolved" if closed else "open",
+            resolution="Closed when the shipment was delivered or cancelled." if closed else None,
+            resolved_by="seed" if closed else None, resolved_at=(shipment.updated_at or _now()) if closed else None,
+        ))
+        created += 1
+    await session.flush()
+    return created
+
+
 async def exceptions_for(session: AsyncSession, *, tenant_id: str, shipment_id: str) -> list[ShipmentException]:
     return list((await session.execute(select(ShipmentException).where(ShipmentException.tenant_id == tenant_id,
                                                                       ShipmentException.shipment_id == shipment_id)

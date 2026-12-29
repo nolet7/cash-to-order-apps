@@ -64,6 +64,15 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def emit(session: AsyncSession, tenant_id: str, event_type: str, key: str, payload: dict[str, Any]) -> None:
+    """Outbox event written in the same transaction as the change it describes."""
+    enqueue(session, EventEnvelope(
+        event_type=event_type, correlation_id=f"{event_type}-{key}".ljust(8, "0")[:100],
+        idempotency_key=f"{event_type}:{key}:{_now().isoformat()}", occurred_at=_now(), source="analytics",
+        tenant_id=tenant_id, payload=payload,
+    ))
+
+
 def _job(session: AsyncSession, tenant_id: str, kind: str, target: str, actor: str) -> JobRecord:
     job = JobRecord(tenant_id=tenant_id, kind=kind, target=target, status="running", actor=actor, detail={}, started_at=_now())
     session.add(job)
@@ -85,6 +94,7 @@ async def _register(session: AsyncSession, tenant_id: str, name: str, layer: str
     else:
         record.layer, record.description, record.row_count = layer, description, len(frame)
         record.columns, record.file_path, record.updated_at = columns, str(path), _now()
+    emit(session, tenant_id, "dataset.updated", f"{name}:{layer}", {"name": name, "layer": layer, "row_count": len(frame)})
 
 
 async def build_history(session: AsyncSession, lake: Lake, tenant_id: str, actor: str) -> dict[str, Any]:
@@ -134,6 +144,9 @@ async def train_models(session: AsyncSession, lake: Lake, tenant_id: str, actor:
                                  target=model.spec.target, features=model.spec.features, metrics=model.metrics,
                                  baseline=model.baseline, split=model.split, artifact_path=str(path), trained_by=actor, trained_at=_now()))
         result[name] = {"version": version, "metrics": model.metrics, "baseline": model.baseline, "split": model.split}
+        emit(session, tenant_id, "model.trained", f"{name}:{version}", {"name": name, "version": version, "metrics": model.metrics})
+        # The prediction endpoints serve the highest version, so a newly trained version is the deployed one.
+        emit(session, tenant_id, "model.deployed", f"{name}:{version}", {"name": name, "version": version, "served_by": "prediction endpoints"})
     session.add(JobRecord(tenant_id=tenant_id, kind="train_detail", target="all_models", status="succeeded", actor=actor, detail=result,
                           started_at=_now(), finished_at=_now()))
     _finish(job, "succeeded", {"models": sorted(result)})

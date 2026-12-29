@@ -137,5 +137,8 @@ async def seed_transport_universe(session: AsyncSession, tenant_id: str) -> dict
     if not existing:
         await session.execute(insert(ShipmentEvent).values(event_rows))
     await session.execute(text(f"SELECT setval('shipment_seq', GREATEST(nextval('shipment_seq') - 1, {number - 1}))"))
+    from tms.ext import backfill_exception_history
+
+    await backfill_exception_history(session, tenant_id)
     return {"carriers": len(carrier_list), "vehicles": len(vehicle_rows), "drivers": len(driver_rows),
             "shipments": len(shipment_rows), "events": len(event_rows)}

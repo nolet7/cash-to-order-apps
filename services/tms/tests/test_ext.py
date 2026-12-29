@@ -113,3 +113,11 @@ async def test_shipments_for_an_order_are_found_by_order_id(client, token_for):
     shipment_id, _c, _d = await _shipment_with_carrier(client, planner, "ORD-19107")
     found = (await client.get("/v2/shipments/by-order/ORD-19107", headers=auth(planner))).json()["items"]
     assert [s["id"] for s in found] == [shipment_id]
+
+
+async def test_seeded_exception_has_history(client, token_for):
+    """An exception recorded before the history table existed is backfilled by the seed."""
+    planner = token_for(roles=PLANNER, subject="tp-ext8")
+    history = (await client.get("/v2/shipments/SHP-45001/exceptions", headers=auth(planner))).json()["items"]
+    assert any(row["exception_type"] == "carrier_mechanical_failure" for row in history)
+
