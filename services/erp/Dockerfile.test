@@ -6,5 +6,6 @@ RUN pip install --no-cache-dir /srv/libs
 COPY services/erp/requirements.txt services/erp/requirements-test.txt /srv/services/erp/
 RUN pip install --no-cache-dir -r /srv/services/erp/requirements.txt -r /srv/services/erp/requirements-test.txt
 COPY services/erp/ /srv/services/erp/
+COPY contracts/ /srv/contracts/
 WORKDIR /srv/services/erp
 CMD ["sh", "-c", "pytest -q -p no:cacheprovider /srv/libs/tests && pytest -q -p no:cacheprovider"]

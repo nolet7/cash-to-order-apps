@@ -1,5 +1,6 @@
 """Application factory for the ERP service."""
 import asyncio
+from pathlib import Path
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -10,8 +11,11 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async
 from c2o_common.health import health_router
 from c2o_common.observability import install_observability
 from c2o_common.security import JwtVerifier, jwks_resolver
+from c2o_common.spa import mount_spa
 from erp.api import router as sales_router
+from erp.compat import router as compat_router
 from erp.migrations import run_migrations
+from erp.seed import seed_universe
 from erp.settings import Settings
 
 
@@ -33,6 +37,9 @@ def create_app(
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         if settings.run_migrations:
             await asyncio.to_thread(run_migrations, settings.database_url)
+        if settings.seed_profile == "light":
+            async with app.state.session_factory() as session, session.begin():
+                await seed_universe(session, settings.seed_tenant)
         yield
         await engine.dispose()
 
@@ -53,4 +60,7 @@ def create_app(
 
     app.include_router(health_router(database_ping, dependency="database"))
     app.include_router(sales_router)
+    app.include_router(compat_router)
+    # Registered last so API routes always win over the client-side fallback.
+    mount_spa(app, Path(__file__).resolve().parents[1] / "static")
     return app

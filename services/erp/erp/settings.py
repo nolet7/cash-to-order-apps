@@ -1,6 +1,9 @@
 """Runtime configuration from environment variables. Secrets are never given defaults."""
 import os
 from dataclasses import dataclass
+from datetime import date
+
+from c2o_common.universe import AS_OF
 
 
 def _flag(name: str, default: str) -> bool:
@@ -15,6 +18,9 @@ class Settings:
     jwks_url: str
     run_migrations: bool = True
     outbox_topic: str = "lsk.erp.events"
+    seed_profile: str = "light"
+    seed_tenant: str = "lsk-us"
+    as_of: date = AS_OF
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -25,4 +31,7 @@ class Settings:
             jwks_url=os.environ["JWKS_URL"],
             run_migrations=_flag("RUN_MIGRATIONS", "true"),
             outbox_topic=os.environ.get("OUTBOX_TOPIC", "lsk.erp.events"),
+            seed_profile=os.environ.get("SEED_PROFILE", "light"),
+            seed_tenant=os.environ.get("SEED_TENANT", "lsk-us"),
+            as_of=date.fromisoformat(os.environ.get("ERP_AS_OF", AS_OF.isoformat())),
         )

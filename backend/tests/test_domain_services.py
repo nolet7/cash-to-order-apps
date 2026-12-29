@@ -7,17 +7,6 @@ def client(kind, tmp_path):
     return TestClient(create_app(kind, str(tmp_path / (kind + ".db"))))
 
 
-def test_erp_orders_and_invoices(tmp_path):
-    with client("erp", tmp_path) as c:
-        assert c.get("/v1/orders/ORD-10245").json()["quantity"] == 500
-        assert c.get("/v1/invoices/order/ORD-10245").json()[0]["amount"] == 15000
-        create = {"id": "ORD-777", "customer_id": "CUST-2005", "product": "Sugar",
-                  "quantity": 25, "unit_price": 3.25}
-        assert c.post("/v1/orders", json=create).status_code == 201
-        assert c.post("/v1/orders", json=create).status_code == 409
-        assert c.patch("/v1/orders/ORD-777/status", json={"status": "fulfilled"}).status_code == 200
-
-
 def test_wms_cannot_dispatch_unpicked_goods(tmp_path):
     with client("wms", tmp_path) as c:
         assert c.post("/v1/warehouse/orders/ORD-10246/dispatch").status_code == 409
@@ -76,14 +65,14 @@ def test_edi_round_trip(tmp_path):
 
 def test_durable_state(tmp_path):
     db = tmp_path / "persistent.db"
-    with TestClient(create_app("erp", str(db))) as c:
-        c.patch("/v1/orders/ORD-10245/status", json={"status": "fulfilled"})
-    with TestClient(create_app("erp", str(db))) as c:
-        assert c.get("/v1/orders/ORD-10245").json()["status"] == "fulfilled"
+    with TestClient(create_app("tms", str(db))) as c:
+        c.patch("/v1/shipments/order/ORD-10245", json={"status": "in_transit", "exception": None, "eta": None})
+    with TestClient(create_app("tms", str(db))) as c:
+        assert c.get("/v1/shipments/order/ORD-10245").json()["status"] == "in_transit"
         assert len(c.get("/v1/events").json()) == 1
 
 
 def test_health(tmp_path):
-    for kind in ("erp", "wms", "tms", "crm", "knowledge", "analytics", "edi", "portal"):
+    for kind in ("wms", "tms", "crm", "knowledge", "analytics", "edi", "portal"):
         with client(kind, tmp_path) as c:
             assert c.get("/healthz").json()["app"] == kind

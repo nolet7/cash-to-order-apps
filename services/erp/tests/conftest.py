@@ -8,18 +8,25 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from c2o_common.security import JwtVerifier, static_key_resolver
 from erp.app import create_app
 from erp.migrations import run_migrations
+from erp.seed import seed_universe
 from erp.settings import Settings
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 ISSUER = "http://sso.test/realms/lsk-enterprise"
 AUDIENCE = "lsk-erp"
 KID = "erp-test-key"
+TEST_TENANT = "lsk-us"
+# Every table the ERP writes. Add new tables here, or tests will see each other's rows.
+TRUNCATE_SQL = (
+    "TRUNCATE invoices, sales_order_lines, sales_orders, customers, products, "
+    "outbox_events, processed_events RESTART IDENTITY CASCADE"
+)
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -66,7 +73,9 @@ def token_for(signing_key):
 async def engine():
     engine = create_async_engine(DATABASE_URL, poolclass=NullPool)
     async with engine.begin() as connection:
-        await connection.execute(text("TRUNCATE sales_orders, outbox_events, processed_events"))
+        await connection.execute(text(TRUNCATE_SQL))
+        async with AsyncSession(bind=connection, expire_on_commit=False) as session:
+            await seed_universe(session, TEST_TENANT)
     yield engine
     await engine.dispose()
 
@@ -109,7 +118,7 @@ async def client(make_app, engine):
 
 @pytest.fixture
 def order_body():
-    return {"customer_id": "CUST-2005", "product_sku": "SUGAR-IND-50", "quantity": 500, "unit_price": "30.00"}
+    return {"customer_id": "CUST-2005", "lines": [{"product_sku": "SUGAR-IND-50", "quantity": 500, "unit_price": "30.00"}]}
 
 
 @pytest.fixture

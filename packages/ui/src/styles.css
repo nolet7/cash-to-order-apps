@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+/* Light and dark design tokens. Dark mode follows the OS unless the user chooses a theme. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-danger: var(--danger);
+  --color-warn: var(--warn);
+  --color-ok: var(--ok);
+  --font-sans: Inter, ui-sans-serif, system-ui, "Segoe UI", Arial, sans-serif;
+}
+
+:root {
+  color-scheme: light;
+  --canvas: #f3f5f9;
+  --surface: #ffffff;
+  --surface-2: #eef2f7;
+  --line: #d9e0ea;
+  --ink: #132033;
+  --muted: #5d6a7d;
+  --brand: #0b6e69;
+  --brand-ink: #ffffff;
+  --danger: #b42335;
+  --warn: #8a5a00;
+  --ok: #137a3e;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #0d131c;
+  --surface: #151d2a;
+  --surface-2: #1c2636;
+  --line: #2b3748;
+  --ink: #e6edf7;
+  --muted: #9aa8bb;
+  --brand: #2dd4bf;
+  --brand-ink: #052e2b;
+  --danger: #fb7185;
+  --warn: #fbbf24;
+  --ok: #4ade80;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --canvas: #0d131c;
+    --surface: #151d2a;
+    --surface-2: #1c2636;
+    --line: #2b3748;
+    --ink: #e6edf7;
+    --muted: #9aa8bb;
+    --brand: #2dd4bf;
+    --brand-ink: #052e2b;
+    --danger: #fb7185;
+    --warn: #fbbf24;
+    --ok: #4ade80;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}

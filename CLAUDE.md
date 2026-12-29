@@ -21,7 +21,7 @@ LSK Global Manufacturing & Distribution: a fictional enterprise demo. Seven doma
 
 - Each business service is independently deployable: its own Dockerfile, Postgres database, Alembic migrations, health/readiness/metrics endpoints, and OpenAPI docs.
 - Shared code lives in `libs/`, installed into each image. Compose build context is the repo root with a per-service `dockerfile:`.
-- Frontend is an npm workspace: `packages/ui` for shared components and tokens, `apps/<name>` per application. Each app's build is served from its own service port by FastAPI. The SPA fallback must never shadow `/docs`, `/openapi.json`, `/v1`, `/metrics`, `/healthz` or `/readyz`.
+- Frontend is an npm workspace: `packages/ui` for shared components and tokens, `apps/<name>` per application. Each app's build is served from its own service port by FastAPI. The SPA fallback lives only in `libs/c2o_common/spa.py` (`mount_spa`), registered last. It must never shadow `/v1`, `/v2`, `/api`, `/docs`, `/redoc`, `/openapi.json`, `/healthz`, `/readyz` or `/metrics`: those return a JSON 404. Missing `/assets/*` files return a JSON 404. `index.html` is served no-cache.
 - Auth: SPA OIDC with PKCE and bearer tokens. Services validate JWTs against Keycloak JWKS (issuer, audience, signature, expiry, role claims). Tenant and role come from token claims only, never from request parameters.
 - Cross-service calls use HTTP APIs and Kafka events only. No service queries another service's database.
 - Money uses `Decimal` in storage and calculation. Serialization policy is set in ADR 0005 and enforced by contract tests.

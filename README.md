@@ -31,7 +31,7 @@ Then open **http://localhost:8080** and sign in with a demo account (below).
 | Service | Local URL | Business role |
 |---|---|---|
 | Operations portal (React UI) | http://localhost:8080 | Sign in, view orders across systems, perform sample operations |
-| ERP simulator | http://localhost:8101/docs | Sales orders and invoices |
+| ERP (sales, customers, products, invoices) | http://localhost:8101 | Real ERP app. Sign in with Keycloak (see below). API docs at /docs |
 | Warehouse/WMS simulator | http://localhost:8102/docs | Pick and dispatch |
 | Transportation/TMS simulator | http://localhost:8103/docs | Shipment exceptions and ETA |
 | CRM simulator | http://localhost:8104/docs | Customer accounts and service cases |
@@ -85,7 +85,8 @@ The separate [enterprise-order-to-cash-ai](https://github.com/nolet7/enterprise-
 ## Safety and scope
 
 - **Demo authentication only.** The portal has fictional accounts, hashed passwords and server-side sessions, but no SSO, MFA, account management, or audit trail.
-- **The domain simulators have no login.** Their ports (8101–8107) are open on loopback, so anyone on the machine can call them directly, bypassing the portal's sign-in. Keep the lab on a development machine.
+- **The ERP requires a bearer token** from the `lsk-enterprise` realm (Keycloak on port 8180). The other simulators (ports 8102–8107) still have no login and are open on loopback. Keep the lab on a development machine.
+- Development credentials (`dev-only-password`, `dev-only-admin`, `dev-only-bff-secret`) are for this lab only.
 - Bind addresses are `127.0.0.1` only. Do not expose any port to the public internet.
 - No real vendor authentication, customer records, payment processing, LLM inference, vector search, or trained ML model.
 - Knowledge search is lexical, and analytics results are deterministic; their behavior is explicitly labeled.

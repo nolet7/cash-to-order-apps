@@ -8,7 +8,7 @@ from c2o_common.events import EventEnvelope
 from c2o_common.persistence import OutboxEvent, ProcessedEvent, handle_once, relay_pending
 from erp.models import SalesOrder
 from erp.schemas import SalesOrderCreate
-from erp.service import create_sales_order
+from erp.service import create_order
 
 
 class RecordingPublisher:
@@ -22,75 +22,80 @@ class RecordingPublisher:
         self.published.append((topic, envelope))
 
 
-def _order_input():
-    return SalesOrderCreate(customer_id="CUST-2005", product_sku="SUGAR-IND-50", quantity=3, unit_price="10.005")
+def _input(quantity=3, price="10.005"):
+    return SalesOrderCreate(
+        customer_id="CUST-2005",
+        lines=[{"product_sku": "PACK-BAG-PP50", "quantity": quantity, "unit_price": price}],
+    )
 
 
-async def _count(session_factory, model):
+async def _count(session_factory, model, *where):
     async with session_factory() as session:
-        return await session.scalar(select(func.count()).select_from(model))
+        return await session.scalar(select(func.count()).select_from(model).where(*where))
 
 
 async def test_order_and_outbox_row_commit_together(session_factory):
     async with session_factory() as session, session.begin():
-        order, created = await create_sales_order(
-            session, tenant_id="lsk-us", idempotency_key="k-1", correlation_id="corr-atomic-01", data=_order_input()
+        order, created = await create_order(
+            session, tenant_id="lsk-us", idempotency_key="k-atomic-1", correlation_id="corr-atomic-01", data=_input()
         )
+        order_id = order.id
     assert created
-    assert await _count(session_factory, SalesOrder) == 1
-    assert await _count(session_factory, OutboxEvent) == 1
+    assert await _count(session_factory, SalesOrder, SalesOrder.id == order_id) == 1
+    assert await _count(session_factory, OutboxEvent, OutboxEvent.event_type == "sales_order.created") == 1
 
 
 async def test_rollback_leaves_neither_order_nor_event(session_factory):
+    orders_before = await _count(session_factory, SalesOrder)
+    events_before = await _count(session_factory, OutboxEvent)
     with pytest.raises(RuntimeError):
         async with session_factory() as session, session.begin():
-            await create_sales_order(
-                session, tenant_id="lsk-us", idempotency_key="k-2", correlation_id="corr-atomic-02", data=_order_input()
+            await create_order(
+                session, tenant_id="lsk-us", idempotency_key="k-atomic-2", correlation_id="corr-atomic-02", data=_input()
             )
             raise RuntimeError("simulated failure after the business write")
-    assert await _count(session_factory, SalesOrder) == 0
-    assert await _count(session_factory, OutboxEvent) == 0
+    assert await _count(session_factory, SalesOrder) == orders_before
+    assert await _count(session_factory, OutboxEvent) == events_before
 
 
-async def test_total_uses_half_even_decimal_rounding(session_factory):
-    # 3 x 10.005 = 30.015, which rounds half-even to 30.02 (the 1 before the 5 is odd -> round up to 2).
+async def test_line_totals_use_half_even_decimal_rounding(session_factory):
+    # 3 x 10.005 = 30.015, which rounds half-even to 30.02.
     async with session_factory() as session, session.begin():
-        order, _ = await create_sales_order(
-            session, tenant_id="lsk-us", idempotency_key="k-3", correlation_id="corr-money-0003", data=_order_input()
+        order, _ = await create_order(
+            session, tenant_id="lsk-us", idempotency_key="k-money-3", correlation_id="corr-money-0003", data=_input()
         )
     assert str(order.total_amount) == "30.02"
+    assert str(order.lines[0].line_total) == "30.02"
 
 
-async def test_relay_publishes_once_and_marks_rows(session_factory):
+async def test_relay_publishes_pending_rows_once(session_factory):
     async with session_factory() as session, session.begin():
-        await create_sales_order(
-            session, tenant_id="lsk-us", idempotency_key="k-4", correlation_id="corr-relay-0004", data=_order_input()
+        order, _ = await create_order(
+            session, tenant_id="lsk-us", idempotency_key="k-relay-4", correlation_id="corr-relay-0004", data=_input()
         )
+        order_id = order.id
+    pending = await _count(session_factory, OutboxEvent, OutboxEvent.published_at.is_(None))
     publisher = RecordingPublisher()
 
-    assert await relay_pending(session_factory, publisher, topic="lsk.erp.events") == 1
+    assert await relay_pending(session_factory, publisher, topic="lsk.erp.events") == pending
     assert await relay_pending(session_factory, publisher, topic="lsk.erp.events") == 0
-
-    topic, envelope = publisher.published[0]
-    assert topic == "lsk.erp.events"
-    assert envelope.event_type == "sales_order.created"
-    assert envelope.payload["total_amount"] == "30.02"
+    created = [env for _, env in publisher.published if env.event_type == "sales_order.created" and env.payload["id"] == order_id]
+    assert len(created) == 1
+    assert created[0].payload["total_amount"] == "30.02"
+    assert publisher.published[0][0] == "lsk.erp.events"
 
 
 async def test_failed_publish_keeps_row_pending_and_counts_attempt(session_factory):
     async with session_factory() as session, session.begin():
-        await create_sales_order(
-            session, tenant_id="lsk-us", idempotency_key="k-5", correlation_id="corr-retry-0005", data=_order_input()
+        await create_order(
+            session, tenant_id="lsk-us", idempotency_key="k-retry-5", correlation_id="corr-retry-0005", data=_input()
         )
-
+    pending = await _count(session_factory, OutboxEvent, OutboxEvent.published_at.is_(None))
     assert await relay_pending(session_factory, RecordingPublisher(fail=True), topic="t") == 0
     async with session_factory() as session:
-        row = (await session.execute(select(OutboxEvent))).scalar_one()
-    assert row.published_at is None
-    assert row.attempts == 1
-
-    healthy = RecordingPublisher()
-    assert await relay_pending(session_factory, healthy, topic="t") == 1
+        attempts = (await session.execute(select(OutboxEvent.attempts).where(OutboxEvent.published_at.is_(None)))).scalars().all()
+    assert len(attempts) == pending and all(a >= 1 for a in attempts)
+    assert await relay_pending(session_factory, RecordingPublisher(), topic="t") == pending
 
 
 def _envelope(key="consume-1"):

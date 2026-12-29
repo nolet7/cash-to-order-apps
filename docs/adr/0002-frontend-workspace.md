@@ -10,7 +10,7 @@ Eight applications need a shared design system and consistent navigation, but ea
 
 - One npm workspace at the repository root (`package.json` with `workspaces`): `packages/ui` for tokens, light/dark theme, data table (sort, filter, pagination), sidebar layout, and shared API client helpers; `apps/<name>` for each application.
 - Each app's build output is baked into that service's image and served by its own FastAPI process on the service's port.
-- The SPA fallback serves `index.html` only for paths that are not API or system routes. Reserved prefixes: `/v1`, `/api`, `/docs`, `/openapi.json`, `/metrics`, `/healthz`, `/readyz`. These must never be shadowed.
+- The SPA fallback (`libs/c2o_common/spa.py`) serves `index.html` only for client routes. Reserved prefixes: `/v1`, `/v2`, `/api`, `/docs`, `/redoc`, `/openapi.json`, `/metrics`, `/healthz`, `/readyz`. Unmatched requests under them return a JSON 404, never `index.html`. Missing `/assets/*` files return a JSON 404. (Corrected in phase 2; the first version omitted `/v2` and `/redoc`.)
 - Tailwind CSS and shadcn/ui-style components come from `packages/ui`. Versions pinned in the lockfile.
 
 ## Consequences

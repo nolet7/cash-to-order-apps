@@ -16,11 +16,12 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from auth import COOKIE_NAME, SESSION_TTL, Sessions, authenticate
+from service_token import ServiceToken
 from storage import Store
 
-KINDS = {"erp", "wms", "tms", "crm", "knowledge", "analytics", "edi", "portal"}
+KINDS = {"wms", "tms", "crm", "knowledge", "analytics", "edi", "portal"}
 SERVICE_URLS = {
-    "erp": "http://erp:8000",
+    "erp": "http://erp:8101",
     "wms": "http://wms:8000",
     "tms": "http://tms:8000",
     "crm": "http://crm:8000",
@@ -130,38 +131,7 @@ def create_app(kind: str, db_path: str | None = None) -> FastAPI:
                 return []
             return store.events()
 
-    if kind == "erp":
-        @app.get("/v1/orders")
-        def list_orders():
-            return store.all("orders")
-
-        @app.get("/v1/orders/{order_id}")
-        def order(order_id: str):
-            return require(store.get("orders", order_id), "Order")
-
-        @app.post("/v1/orders", status_code=201)
-        def create_order(payload: OrderInput):
-            if store.get("orders", payload.id):
-                raise HTTPException(409, "Order already exists")
-            return store.put("orders", payload.model_dump(), "order_created")
-
-        @app.patch("/v1/orders/{order_id}/status")
-        def update_order(order_id: str, payload: OrderStatus):
-            order_record = require(store.get("orders", order_id), "Order")
-            if order_record["status"] == "cancelled":
-                raise HTTPException(409, "Cancelled orders cannot transition")
-            order_record["status"] = payload.status
-            return store.put("orders", order_record, "status_changed")
-
-        @app.get("/v1/invoices")
-        def invoices():
-            return store.all("invoices")
-
-        @app.get("/v1/invoices/order/{order_id}")
-        def order_invoices(order_id: str):
-            return [x for x in store.all("invoices") if x["order_id"] == order_id]
-
-    elif kind == "wms":
+    if kind == "wms":
         @app.get("/v1/warehouse/orders")
         def all_warehouse():
             return store.all("warehouse_orders")
@@ -297,9 +267,13 @@ def create_app(kind: str, db_path: str | None = None) -> FastAPI:
         def upstream(name: str) -> str:
             return os.getenv(name.upper() + "_URL", SERVICE_URLS[name]).rstrip("/")
 
+        service_token = ServiceToken.from_env()
+
         async def get_json(client: httpx.AsyncClient, service: str, path: str):
             try:
-                response = await client.get(upstream(service) + path)
+                # The ERP requires a bearer token; the other simulators do not.
+                headers = await service_token.headers() if service == "erp" else {}
+                response = await client.get(upstream(service) + path, headers=headers)
                 response.raise_for_status()
                 return {"ok": True, "data": response.json()}
             except (httpx.HTTPError, ValueError) as exc:
@@ -350,7 +324,7 @@ def create_app(kind: str, db_path: str | None = None) -> FastAPI:
                     get_json(client, "tms", "/v1/shipments/order/" + order_id),
                 )
                 erp, wms, tms = results
-                customer_id = erp["data"]["customer_id"] if erp["ok"] else None
+                customer_id = erp["data"].get("customer_id") if erp["ok"] and isinstance(erp["data"], dict) else None
                 tasks = [
                     get_json(client, "crm", "/v1/customers/" + customer_id) if customer_id else
                     asyncio.sleep(0, result={"ok": False, "error": "missing_order"}),

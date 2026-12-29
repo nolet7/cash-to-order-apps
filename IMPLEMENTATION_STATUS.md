@@ -108,3 +108,59 @@ Problems found and fixed:
 - A container named `keycloak` already existed from an unrelated project. It was not touched. This work uses `c2o-keycloak` and `c2o-idnet`.
 
 Security note: the realm contains development-only passwords (`dev-only-password`), a development-only admin password, and the public client `lsk-dev-cli` with direct password grants. All are labelled dev-only. No production secret is committed.
+
+
+## Phase 2 slice: ERP with UI, cutover on port 8101 (this update)
+
+Scope actually delivered: the ERP is a real application (PostgreSQL, Keycloak sign-in, its own web UI served by the service). The six other applications still have only the legacy API simulators and no UI. The advisor's plan put one vertical slice first. The user asked for real frontends on all seven, so this gap is open.
+
+### Commands run and results (exact)
+
+- `docker compose -f compose.test.yml run --build --rm erp-tests`: **27 passed** (shared library), **43 passed** (ERP), exit **0**. The ERP count covers 23 API tests, 8 outbox and consumer tests, 4 legacy contract tests, 2 migration tests and 6 Keycloak tests.
+- `backend` legacy suite: **20 passed** (after removing the legacy ERP branch and its tests).
+- `npm run build -w @lsk/erp-ui` (typecheck and Vite build): exit **0**. The main bundle is about 850 kB, mostly Recharts. Code-splitting is not done.
+- `npx tsc --noEmit -p packages/ui`: exit **0**.
+- Live stack, after cutover: all containers healthy. `erp` on 8101 returns 401 to anonymous calls and 200 to `/readyz`. Portal overview for ORD-10245 shows ERP, WMS, TMS, CRM, EDI and analytics all OK. Portal worklist returns 62 orders from the new ERP.
+- Persistence: an order created through the API survived `docker compose restart erp`. Seeding did not duplicate rows (62 orders before and after).
+- Role enforcement: executive viewer `eli.exec` gets 403 on create, approve and cancel, and 200 on reads and invoices. Its UI shows no "New order" entry.
+- Host Chrome pass (DevTools): Keycloak PKCE sign-in, new order with two lines (list-price defaulting, server total `$4,325.00`), approve (`mia.manager` recorded), sort (`total_amount` asc returns `$11.06, $15.50, $17.51`), status filter (14 confirmed), Next paging (page 2 of 7), dashboard in light and dark themes (computed chart fills resolve to the theme colours), invoices (51 rows), customer detail, products (8 rows). The console has no errors apart from pre-login 401 probes.
+
+### Bugs found and fixed in this slice
+
+- List direction: `useListState` ignored `direction=asc` and fell back to the default. Found in the browser; fixed, and re-verified.
+- Shared `Button` submitted enclosing forms by default. Fixed: `type="button"` unless a caller sets it.
+- Dashboard "as of" date shifted one day back (UTC parse). Fixed with the shared date helper.
+- Portal overview raised `KeyError` when the ERP payload lacked `customer_id`. Now degrades to "unavailable".
+- Seed timestamps passed as strings (asyncpg rejects them). Fixed to `datetime`.
+- Golden product names had pack sizes, which broke the legacy contract. Restored the legacy names.
+- Accidentally removed six simulator services from compose while cutting over. Restored from git before deploying.
+
+### Decisions recorded in this slice
+
+- Migration `0002_sales_schema` drops the skeleton `sales_orders` table (it held only test data) and creates the full schema. `0001` is unchanged.
+- Order IDs are `ORD-<sequence>` from `sales_order_seq` starting at 10305. Golden records keep their IDs. Generated seed orders occupy 10248–10304.
+- `/v1` returns legacy shapes with JSON numbers and a plain-array list. `/v2` returns decimal strings and pagination envelopes. Sort columns come from whitelists.
+- The UI is served by the ERP service from the same origin (`mount_spa`, registered last). Reserved prefixes get JSON 404s.
+- Portal BFF: confidential client `lsk-portal-bff`, read-only service account, tenant fixed to `lsk-us` by a hardcoded claim. The BFF sends no token when credentials are absent, which keeps tests and local runs working.
+- UI client `lsk-erp-ui`: public, PKCE S256 required, direct grants disabled. The browser sign-in redirect was verified.
+- Keycloak `KC_HOSTNAME` pins the issuer. Verified earlier.
+- Order creation's idempotency key is derived from the form contents in the UI, so a retry is safe and an edited order gets a new key.
+
+### Known gaps (not done)
+
+- Six applications have no UI yet (WMS, TMS, CRM, knowledge, analytics, EDI). They need their own backends and UIs.
+- Only the ERP sits on PostgreSQL. The other services are still SQLite.
+- The shared seed universe is for one tenant (`lsk-us`). Customer and product primary keys are not tenant-scoped, so `lsk-eu` sees no masters. A multi-tenant key design is needed before a second tenant gets data.
+- Customer names differ between systems: ERP uses `Gulf Coast Foods`, the legacy CRM uses `Gulf Coast Foods (Fictional)`. This shows on the ORD-10245 overview. CRM moves to the shared universe in phase 5.
+- ERP scope is limited: approve and cancel only. No pricing rules, AR payments, credit notes, procurement, available-to-promise checks or warehouse hand-off yet. Phase 2 is not complete.
+- Events are staged in the outbox. No broker relay is running, so nothing is published to Kafka yet.
+- The portal's sign-in sessions are in memory. A portal restart signs everyone out.
+- Playwright tests are not written. Browser checks were manual, through the DevTools tools.
+- Light-profile data only: 60 seeded orders (62 after the test orders), 12 customers, 8 products, 51 invoices. The mandate's full volume is not reached.
+- `volumes/erp/` holds unused legacy data and can be deleted.
+
+### Next actions
+
+1. Decide the order for the other six applications (see the message to the user).
+2. Multi-tenant key design before a second tenant gets data.
+3. Phase 2 completion: pricing rules, AR payments and credit notes, approval workflow expansion, outbox relay to Kafka.

@@ -11,3 +11,4 @@ volumes/
 *.sqlite3-shm
 *.sqlite3-wal
 *.egg-info/
+apps/erp/dist/

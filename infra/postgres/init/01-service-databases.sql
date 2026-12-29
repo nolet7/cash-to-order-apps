@@ -1,0 +1,5 @@
+-- Runs once, when the erp-pgdata volume is first created.
+-- One role and one database per service (ADR 0004). Passwords here are development-only;
+-- production credentials come from a secret store and are never committed.
+CREATE ROLE erp_app LOGIN PASSWORD 'erp-dev-only';
+CREATE DATABASE erp OWNER erp_app;

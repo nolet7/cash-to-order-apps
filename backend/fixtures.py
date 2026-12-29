@@ -1,17 +1,6 @@
 """Completely fictional commercial data for a realistic order-to-cash exercise."""
 
 SEED = {
-    "erp": {
-        "orders": [
-            {"id": "ORD-10245", "customer_id": "CUST-2005", "product": "Industrial sugar", "quantity": 500, "unit": "bags", "status": "confirmed", "unit_price": 30.0, "currency": "USD", "requested_delivery": "2026-12-27"},
-            {"id": "ORD-10246", "customer_id": "CUST-2006", "product": "Refined sugar", "quantity": 200, "unit": "bags", "status": "confirmed", "unit_price": 26.5, "currency": "USD", "requested_delivery": "2026-12-30"},
-            {"id": "ORD-10247", "customer_id": "CUST-2005", "product": "Raw sugar", "quantity": 1200, "unit": "kg", "status": "processing", "unit_price": 1.2, "currency": "USD", "requested_delivery": "2027-01-02"},
-        ],
-        "invoices": [
-            {"id": "INV-30045", "order_id": "ORD-10245", "amount": 15000.0, "currency": "USD", "status": "open"},
-            {"id": "INV-30046", "order_id": "ORD-10246", "amount": 5300.0, "currency": "USD", "status": "paid"}
-        ]
-    },
     "wms": {
         "warehouse_orders": [
             {"id": "ORD-10245", "sku": "SUGAR-IND-50", "allocated": 500, "picked": 500, "packed": 500, "dispatched": True, "warehouse": "WH-FL-01"},

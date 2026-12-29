@@ -84,7 +84,7 @@ def _order(key):
     return {"Idempotency-Key": key}
 
 
-BODY = {"customer_id": "CUST-2005", "product_sku": "SUGAR-IND-50", "quantity": 10, "unit_price": "12.50"}
+BODY = {"customer_id": "CUST-2005", "lines": [{"product_sku": "SUGAR-IND-50", "quantity": 10, "unit_price": "12.50"}]}
 
 
 async def test_keycloak_token_issuer_matches_configured_issuer(sam_token):
@@ -131,14 +131,21 @@ async def test_warehouse_operator_cannot_create_orders(live_client, realm_ready)
 
 
 async def test_tenant_from_keycloak_claim_isolates_orders(live_client, sam_token, realm_ready):
+    # sam (lsk-us) owns the seeded universe; eva (lsk-eu) has no masters and must see nothing of it.
     eva = await _password_token("lsk-dev-cli", "eva.eu")
     created = await live_client.post(
         "/v2/sales-orders", json=BODY, headers={"Authorization": f"Bearer {eva}", **_order("kc-tenant-eu-1")}
     )
-    assert created.status_code == 201
-    order_id = created.json()["id"]
+    assert created.status_code == 404
+    assert created.json()["detail"]["code"] == "customer_not_found"
 
-    own = await live_client.get(f"/v2/sales-orders/{order_id}", headers={"Authorization": f"Bearer {eva}"})
-    other = await live_client.get(f"/v2/sales-orders/{order_id}", headers={"Authorization": f"Bearer {sam_token}"})
+    sam_order = await live_client.post(
+        "/v2/sales-orders", json=BODY, headers={"Authorization": f"Bearer {sam_token}", **_order("kc-tenant-us-1")}
+    )
+    assert sam_order.status_code == 201
+    order_id = sam_order.json()["id"]
+
+    own = await live_client.get(f"/v2/sales-orders/{order_id}", headers={"Authorization": f"Bearer {sam_token}"})
+    other = await live_client.get(f"/v2/sales-orders/{order_id}", headers={"Authorization": f"Bearer {eva}"})
     assert own.status_code == 200
     assert other.status_code == 404

@@ -6,21 +6,51 @@
   "accessTokenLifespan": 900,
   "roles": {
     "realm": [
-      {"name": "enterprise_administrator"},
-      {"name": "sales_representative"},
-      {"name": "warehouse_operator"},
-      {"name": "warehouse_manager"},
-      {"name": "transportation_planner"},
-      {"name": "carrier_coordinator"},
-      {"name": "customer_service_representative"},
-      {"name": "commercial_manager"},
-      {"name": "finance_analyst"},
-      {"name": "finance_approver"},
-      {"name": "knowledge_administrator"},
-      {"name": "data_engineer"},
-      {"name": "ml_engineer"},
-      {"name": "executive_viewer"},
-      {"name": "ai_service_account"}
+      {
+        "name": "enterprise_administrator"
+      },
+      {
+        "name": "sales_representative"
+      },
+      {
+        "name": "warehouse_operator"
+      },
+      {
+        "name": "warehouse_manager"
+      },
+      {
+        "name": "transportation_planner"
+      },
+      {
+        "name": "carrier_coordinator"
+      },
+      {
+        "name": "customer_service_representative"
+      },
+      {
+        "name": "commercial_manager"
+      },
+      {
+        "name": "finance_analyst"
+      },
+      {
+        "name": "finance_approver"
+      },
+      {
+        "name": "knowledge_administrator"
+      },
+      {
+        "name": "data_engineer"
+      },
+      {
+        "name": "ml_engineer"
+      },
+      {
+        "name": "executive_viewer"
+      },
+      {
+        "name": "ai_service_account"
+      }
     ]
   },
   "clients": [
@@ -31,8 +61,13 @@
       "publicClient": true,
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": true,
-      "redirectUris": ["http://localhost:8080/*", "http://localhost:5173/*"],
-      "webOrigins": ["+"],
+      "redirectUris": [
+        "http://localhost:8080/*",
+        "http://localhost:5173/*"
+      ],
+      "webOrigins": [
+        "+"
+      ],
       "protocolMappers": [
         {
           "name": "erp-audience",
@@ -83,6 +118,90 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "lsk-erp-ui",
+      "name": "ERP web application (public, PKCE required, no password grant)",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:18101/*",
+        "http://localhost:8101/*"
+      ],
+      "webOrigins": [
+        "http://localhost:18101",
+        "http://localhost:8101"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "erp-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "lsk-erp",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "name": "tenant-id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "tenant_id",
+            "claim.name": "tenant_id",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "lsk-portal-bff",
+      "name": "Operations portal backend (confidential, client credentials, dev secret)",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "dev-only-bff-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "erp-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "lsk-erp",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "name": "tenant-id-lab",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "lsk-us",
+            "jsonType.label": "String",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
     }
   ],
   "users": [
@@ -93,9 +212,21 @@
       "email": "sam.sales@example.com",
       "firstName": "Sam",
       "lastName": "Sales",
-      "realmRoles": ["sales_representative"],
-      "attributes": {"tenant_id": ["lsk-us"]},
-      "credentials": [{"type": "password", "value": "dev-only-password", "temporary": false}]
+      "realmRoles": [
+        "sales_representative"
+      ],
+      "attributes": {
+        "tenant_id": [
+          "lsk-us"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "dev-only-password",
+          "temporary": false
+        }
+      ]
     },
     {
       "username": "wendy.warehouse",
@@ -104,9 +235,21 @@
       "email": "wendy.warehouse@example.com",
       "firstName": "Wendy",
       "lastName": "Warehouse",
-      "realmRoles": ["warehouse_operator"],
-      "attributes": {"tenant_id": ["lsk-us"]},
-      "credentials": [{"type": "password", "value": "dev-only-password", "temporary": false}]
+      "realmRoles": [
+        "warehouse_operator"
+      ],
+      "attributes": {
+        "tenant_id": [
+          "lsk-us"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "dev-only-password",
+          "temporary": false
+        }
+      ]
     },
     {
       "username": "eva.eu",
@@ -115,9 +258,145 @@
       "email": "eva.eu@example.com",
       "firstName": "Eva",
       "lastName": "Europe",
-      "realmRoles": ["sales_representative"],
-      "attributes": {"tenant_id": ["lsk-eu"]},
-      "credentials": [{"type": "password", "value": "dev-only-password", "temporary": false}]
+      "realmRoles": [
+        "sales_representative"
+      ],
+      "attributes": {
+        "tenant_id": [
+          "lsk-eu"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "dev-only-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "mia.manager",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "mia.manager@example.com",
+      "firstName": "Mia",
+      "lastName": "Manager",
+      "realmRoles": [
+        "commercial_manager"
+      ],
+      "attributes": {
+        "tenant_id": [
+          "lsk-us"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "dev-only-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "fran.finance",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "fran.finance@example.com",
+      "firstName": "Fran",
+      "lastName": "Finance",
+      "realmRoles": [
+        "finance_analyst"
+      ],
+      "attributes": {
+        "tenant_id": [
+          "lsk-us"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "dev-only-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "ava.approver",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "ava.approver@example.com",
+      "firstName": "Ava",
+      "lastName": "Approver",
+      "realmRoles": [
+        "finance_approver"
+      ],
+      "attributes": {
+        "tenant_id": [
+          "lsk-us"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "dev-only-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "eli.exec",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "eli.exec@example.com",
+      "firstName": "Eli",
+      "lastName": "Executive",
+      "realmRoles": [
+        "executive_viewer"
+      ],
+      "attributes": {
+        "tenant_id": [
+          "lsk-us"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "dev-only-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "ada.admin",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "ada.admin@example.com",
+      "firstName": "Ada",
+      "lastName": "Admin",
+      "realmRoles": [
+        "enterprise_administrator"
+      ],
+      "attributes": {
+        "tenant_id": [
+          "lsk-us"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "dev-only-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "service-account-lsk-portal-bff",
+      "enabled": true,
+      "serviceAccountClientId": "lsk-portal-bff",
+      "realmRoles": [
+        "executive_viewer"
+      ],
+      "attributes": {}
     }
   ]
 }
