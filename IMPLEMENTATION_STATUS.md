@@ -241,3 +241,46 @@ Scope delivered: Kafka transport between the ERP and WMS (ADR 0006). The WMS pub
 1. Decide how to proceed on the five remaining applications. Each one is a full slice of roughly the size of the ERP or WMS. A single session can finish about one slice with verification.
 2. Finish the ERP's phase 2 scope (pricing, payments, credit notes) so the sales-to-cash chain is complete.
 3. Add a warehouse-to-TMS event (phase 4) once a TMS exists.
+
+## Phase 4 slice: TMS with UI, cutover on port 8103 (this update)
+
+Scope delivered: a real transport application on PostgreSQL. It creates a shipment for every dispatched warehouse order from the Kafka event, then runs assignment, pickup, exceptions (eight types, with a carrier cancellation cancelling the shipment), ETA changes, delivery with proof of delivery and on-time flag, and cancellation. It has a timeline per shipment, carrier performance, a dashboard, Keycloak sign-in and its own UI. Only ERP, WMS and TMS have real UIs. CRM, knowledge, analytics and EDI still have only legacy simulators.
+
+### Commands run and results (exact)
+
+- `docker compose -f compose.test.yml run --build --rm tms-tests`: **18 passed**, exit **0**. Covers the golden timeline, dispatch intake and idempotency, assignment membership rules, the full lifecycle with exception and ETA and on-time delivery, partial delivery, carrier cancellation, roles and tenancy, list filters and whitelisted sorts, dashboard and carrier performance, the legacy contract replay, legacy PATCH rules, and migrations.
+- `backend` legacy suite: **17 passed** after removing the legacy TMS branch and its two tests.
+- `npm run build -w @lsk/tms-ui`: exit **0**.
+- Live: `tms` on 8103 returns 401 anonymously. The shipment `SHP-45100` for `ORD-10306` was created by the TMS consumer from the WMS's dispatch event over Kafka. The full lifecycle ran live: assign (scheduled), pickup (in transit), traffic-delay exception (delayed), ETA update, delivery (delivered, on time). Outbox has no unpublished rows.
+- Persistence: the delivered shipment and its six events survived `docker compose restart tms`. Dashboard on-time figure 69.2%, average transit 3.5 days, freight $54,581.23.
+- Portal: overview for ORD-10245 shows ERP, WMS and TMS OK, TMS status delayed. The portal's PATCH reaches the TMS (200), and the legacy revert rules hold.
+- Host Chrome pass: sign-in as `taylor.planner` through PKCE; dashboard renders. Shipment `SHP-45001` shows the timeline, and the planner sees only the actions the role and state allow (Update ETA). Coordinator actions and cancel are hidden.
+
+### Bugs found and fixed in this slice
+
+- Driver licence class was 5 characters in a 4-character column. Widened, and the migration corrected in place (the TMS migration was not yet pushed).
+- Multi-row seed insert: every row must carry every column. Fixed by building one complete row shape.
+- Compose: duplicate `TMS_URL` and `tms` keys from the portal's existing entries, caught before any container changed. (Repeated pattern: check for existing keys before adding env or dependencies.)
+- The first attempt to install TMS runtime dependencies was silently skipped because the packages were already hoisted at the root. Re-running the install by itself fixed the manifest. Install each app's dependencies in its own step and check the manifest.
+- Stray files written outside the repo, again under `forward-designs/`. Removed; the folder held only those files.
+
+### Decisions recorded in this slice
+
+- Shipments are keyed by a sequence starting at `SHP-45100` (seeded and golden IDs are below that).
+- One shipment per order per tenant. Carrier choice for a new shipment is deterministic from the order number.
+- Carrier cancellation cancels the shipment. Every other exception marks it delayed. Partial delivery is recorded on the delivery.
+- Legacy ETA rendering uses the simulator's `-05:00` offset, so the contract holds.
+- The on-time flag is computed when delivery is recorded (delivered time at or before ETA).
+
+### Known gaps (not done)
+
+- Routes, load planning, freight quoting and invoicing from carriers are not built. Freight cost is set at seed time for seeded shipments and stays zero for new ones until a carrier quote exists.
+- No ERP integration of shipment facts: `shipment.delivered` is published to `lsk.tms.events`, but no consumer in the ERP acts on it yet.
+- Live GPS or telemetry is not simulated. The timeline is status-based only.
+- Vehicles and drivers are seeded (five vehicles and two drivers per carrier) and are not checked against capacity.
+- Live data: `SHP-45100` (ORD-10306) was driven through the full lifecycle during this session. Reset the `tms` database before handoff.
+
+### Next actions
+
+1. CRM slice (phase 5): customers, service cases, and the compensation approval flow that ends in an ERP credit note.
+2. Then knowledge (RAG), EDI, and analytics (trained models), in that order.

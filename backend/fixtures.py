@@ -1,13 +1,6 @@
 """Completely fictional commercial data for a realistic order-to-cash exercise."""
 
 SEED = {
-    "tms": {
-        "shipments": [
-            {"id": "SHP-45001", "order_id": "ORD-10245", "carrier": "Demo Freight", "status": "delayed", "exception": "Carrier mechanical issue", "eta": "2026-12-29T14:00:00-05:00", "tracking_number": "DF-90001"},
-            {"id": "SHP-45002", "order_id": "ORD-10246", "carrier": "Example Logistics", "status": "scheduled", "exception": None, "eta": "2026-12-30T12:00:00-05:00", "tracking_number": "EL-90002"},
-            {"id": "SHP-45003", "order_id": "ORD-10247", "carrier": "Demo Freight", "status": "pending", "exception": None, "eta": None, "tracking_number": "DF-90003"}
-        ]
-    },
     "crm": {
         "customers": [
             {"id": "CUST-2005", "name": "Gulf Coast Foods (Fictional)", "tier": "priority", "contact": "operations@example.invalid", "region": "Southeast"},

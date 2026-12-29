@@ -34,3 +34,12 @@ The live stack must run at every commit, and the legacy services are consumed by
 - The portal sends its service token to the WMS as well as the ERP, including on dispatch.
 - The WMS reads confirmed ERP orders through the ERP's `/v2` API with its own read-only service identity (`lsk-wms-svc`). It never queries the ERP database.
 - Other simulators (TMS, CRM, knowledge, analytics, EDI) are still legacy.
+
+## Cutover record: TMS (phase 4)
+
+- The new TMS (`services/tms`, PostgreSQL database `tms`, role `tms_app`) replaced the legacy simulator on port 8103. The legacy TMS branch and its two tests were removed in the same change.
+- Contract gate: `services/tms/tests/test_compat_contract.py` replays `contracts/legacy/tms_*.json`. Keys, types and golden values match. The ETA keeps the legacy `-05:00` offset.
+- The TMS consumes `warehouse.order_dispatched` from `lsk.wms.events` and creates one shipment per dispatched order (idempotent). The first live run created `SHP-45100` for `ORD-10306`.
+- The TMS publishes shipment facts to `lsk.tms.events` (in transit, delayed, delivered with on-time flag).
+- The portal's service identity now carries the TMS audience and the transportation planner role, so it can read and update shipments.
+- Other simulators (CRM, knowledge, analytics, EDI) are still legacy.

@@ -11,13 +11,32 @@ x-service: &common
     retries: 3
 
 services:
+  # ---- TMS on PostgreSQL (phase 4). Replaces the legacy simulator on port 8103 (ADR 0004). ----
   tms:
-    <<: *common
+    build:
+      context: .
+      dockerfile: services/tms/Dockerfile
+    restart: unless-stopped
     environment:
-      APP_KIND: tms
-      DATA_DIR: /data
-    ports: ["127.0.0.1:8103:8000"]
-    volumes: ["./volumes/tms:/data"]
+      DATABASE_URL: postgresql+asyncpg://tms_app:tms-dev-only@erp-db:5432/tms
+      JWT_ISSUER: http://localhost:8180/realms/lsk-enterprise
+      JWT_AUDIENCE: lsk-tms
+      JWKS_URL: http://keycloak:8080/realms/lsk-enterprise/protocol/openid-connect/certs
+      RUN_MIGRATIONS: "true"
+      SEED_PROFILE: light
+      SEED_TENANT: lsk-us
+      KAFKA_BOOTSTRAP: kafka:9092
+    ports: ["127.0.0.1:8103:8103"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8103/readyz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    depends_on:
+      erp-db: {condition: service_healthy}
+      keycloak: {condition: service_started}
+      kafka: {condition: service_healthy}
+
   crm:
     <<: *common
     environment:
@@ -53,12 +72,12 @@ services:
       BFF_TOKEN_URL: http://keycloak:8080/realms/lsk-enterprise/protocol/openid-connect/token
       BFF_CLIENT_ID: lsk-portal-bff
       BFF_CLIENT_SECRET: dev-only-bff-secret
-      TMS_URL: http://tms:8000
       CRM_URL: http://crm:8000
       KNOWLEDGE_URL: http://knowledge:8000
       ANALYTICS_URL: http://analytics:8000
       EDI_URL: http://edi:8000
       WMS_URL: http://wms:8102
+      TMS_URL: http://tms:8103
     depends_on:
       erp: {condition: service_healthy}
       wms: {condition: service_healthy}

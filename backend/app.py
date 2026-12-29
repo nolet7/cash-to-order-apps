@@ -19,12 +19,13 @@ from auth import COOKIE_NAME, SESSION_TTL, Sessions, authenticate
 from service_token import ServiceToken
 from storage import Store
 
-KINDS = {"tms", "crm", "knowledge", "analytics", "edi", "portal"}
+KINDS = {"crm", "knowledge", "analytics", "edi", "portal"}
 # Services that now require a bearer token from the portal's service identity.
-SERVICE_TOKEN_TARGETS = frozenset({"erp", "wms"})
+SERVICE_TOKEN_TARGETS = frozenset({"erp", "wms", "tms"})
 SERVICE_URLS = {
     "erp": "http://erp:8101",
     "wms": "http://wms:8102",
+    "tms": "http://tms:8103",
     "wms": "http://wms:8000",
     "tms": "http://tms:8000",
     "crm": "http://crm:8000",
@@ -134,26 +135,7 @@ def create_app(kind: str, db_path: str | None = None) -> FastAPI:
                 return []
             return store.events()
 
-    if kind == "tms":
-        @app.get("/v1/shipments")
-        def shipments():
-            return store.all("shipments")
-
-        @app.get("/v1/shipments/order/{order_id}")
-        def shipment_for_order(order_id: str):
-            matches = [x for x in store.all("shipments") if x["order_id"] == order_id]
-            return require(matches[0] if matches else None, "Shipment")
-
-        @app.patch("/v1/shipments/order/{order_id}")
-        def update_shipment(order_id: str, payload: ShipmentUpdate):
-            matches = [x for x in store.all("shipments") if x["order_id"] == order_id]
-            rec = require(matches[0] if matches else None, "Shipment")
-            if rec["status"] == "delivered" and payload.status != "delivered":
-                raise HTTPException(409, "Delivered shipment cannot revert")
-            rec.update(payload.model_dump())
-            return store.put("shipments", rec, "shipment_updated")
-
-    elif kind == "crm":
+    if kind == "crm":
         @app.get("/v1/customers")
         def customers():
             return store.all("customers")
@@ -348,7 +330,7 @@ def create_app(kind: str, db_path: str | None = None) -> FastAPI:
             async with httpx.AsyncClient(timeout=4.0) as client:
                 try:
                     resp = await client.patch(upstream("tms") + "/v1/shipments/order/" + order_id,
-                                              json=payload.model_dump())
+                                              json=payload.model_dump(), headers=await service_token.headers())
                 except httpx.HTTPError:
                     raise HTTPException(503, "TMS temporarily unavailable")
                 if resp.status_code >= 400:

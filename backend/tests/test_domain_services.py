@@ -7,14 +7,6 @@ def client(kind, tmp_path):
     return TestClient(create_app(kind, str(tmp_path / (kind + ".db"))))
 
 
-def test_tms_update(tmp_path):
-    with client("tms", tmp_path) as c:
-        assert c.patch("/v1/shipments/order/ORD-10245", json={
-            "status": "in_transit", "exception": None, "eta": "2026-12-30T12:00:00Z"
-        }).status_code == 200
-        assert c.get("/v1/shipments/order/ORD-10245").json()["status"] == "in_transit"
-
-
 def test_crm_cases(tmp_path):
     with client("crm", tmp_path) as c:
         r = c.post("/v1/cases", json={"customer_id": "CUST-2005",
@@ -55,16 +47,7 @@ def test_edi_round_trip(tmp_path):
                             "partner": "TestCo", "order_id": "ORD-10245"}).status_code == 422
 
 
-def test_durable_state(tmp_path):
-    db = tmp_path / "persistent.db"
-    with TestClient(create_app("tms", str(db))) as c:
-        c.patch("/v1/shipments/order/ORD-10245", json={"status": "in_transit", "exception": None, "eta": None})
-    with TestClient(create_app("tms", str(db))) as c:
-        assert c.get("/v1/shipments/order/ORD-10245").json()["status"] == "in_transit"
-        assert len(c.get("/v1/events").json()) == 1
-
-
 def test_health(tmp_path):
-    for kind in ("tms", "crm", "knowledge", "analytics", "edi", "portal"):
+    for kind in ("crm", "knowledge", "analytics", "edi", "portal"):
         with client(kind, tmp_path) as c:
             assert c.get("/healthz").json()["app"] == kind

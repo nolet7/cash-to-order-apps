@@ -13,3 +13,4 @@ volumes/
 *.egg-info/
 apps/erp/dist/
 apps/wms/dist/
+apps/tms/dist/

@@ -99,3 +99,27 @@ services:
       interval: 3s
       timeout: 10s
       retries: 40
+
+  tms-db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: tms
+      POSTGRES_PASSWORD: tms-test-only
+      POSTGRES_DB: tms_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tms -d tms_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  tms-tests:
+    build:
+      context: .
+      dockerfile: services/tms/Dockerfile.test
+    environment:
+      DATABASE_URL: postgresql+asyncpg://tms:tms-test-only@tms-db:5432/tms_test
+    depends_on:
+      tms-db:
+        condition: service_healthy
