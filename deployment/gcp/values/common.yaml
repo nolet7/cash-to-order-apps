@@ -6,10 +6,13 @@ image:
 
 ingress:
   enabled: true
-  className: gce
+  # Native GKE Ingress selects its controller by the legacy class annotation. spec.ingressClassName is left empty on
+  # purpose: on this cluster the controller ignores Ingresses that set only spec.ingressClassName (diagnosed 2026-12-29).
+  className: ""
   # TLS is terminated by a Google-managed certificate (one per host), not by a Kubernetes TLS secret.
   tls: false
   annotations:
+    kubernetes.io/ingress.class: "gce"
     kubernetes.io/ingress.global-static-ip-name: "STATIC_IP_NAME"
     kubernetes.io/ingress.allow-http: "false"
   managedCertificate:

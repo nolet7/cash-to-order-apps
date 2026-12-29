@@ -18,11 +18,15 @@ master_password="$(printf '%s' "$master_json" | jq -r .password)"
 sql="$(mktemp)"
 trap 'rm -f "$sql"' EXIT
 for app in erp wms tms crm knowledge analytics edi; do
+  # Cloud SQL's master user cannot transfer ownership to the application role (it is not a member of it), so the
+  # application role gets CONNECT and CREATE on its own database's public schema instead. Nothing is shared between databases.
   cat >> "$sql" <<EOF
 SELECT 'CREATE DATABASE ${app}' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '${app}')\gexec
-ALTER DATABASE ${app} OWNER TO ${app}_app;
 REVOKE CONNECT ON DATABASE ${app} FROM PUBLIC;
 GRANT CONNECT ON DATABASE ${app} TO ${app}_app;
+\c ${app}
+GRANT USAGE, CREATE ON SCHEMA public TO ${app}_app;
+\c postgres
 EOF
 done
 

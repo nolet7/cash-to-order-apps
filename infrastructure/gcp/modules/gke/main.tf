@@ -58,6 +58,14 @@ resource "google_container_cluster" "this" {
     key_name = var.kms_key_id
   }
 
+  # The GKE Ingress controller (ingress.gke.io/gce) runs only with this add-on enabled. Without it, Ingresses get no
+  # load balancer and managed certificates never leave Provisioning (diagnosed 2026-12-29).
+  addons_config {
+    http_load_balancing {
+      disabled = false
+    }
+  }
+
   release_channel {
     channel = "REGULAR"
   }
