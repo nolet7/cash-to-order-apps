@@ -24,7 +24,7 @@ AUDIENCE = "lsk-crm"
 KID = "crm-test-key"
 TEST_TENANT = "lsk-us"
 TRUNCATE_SQL = (
-    "TRUNCATE compensation_requests, case_events, cases, interactions, contacts, customers, outbox_events, processed_events, "
+    "TRUNCATE case_attachments, opportunities, compensation_requests, case_events, cases, interactions, contacts, customers, outbox_events, processed_events, "
     "webhook_deliveries, webhook_subscriptions, app_users "
     "RESTART IDENTITY CASCADE"
 )
