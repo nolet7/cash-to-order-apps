@@ -19,9 +19,12 @@ from auth import COOKIE_NAME, SESSION_TTL, Sessions, authenticate
 from service_token import ServiceToken
 from storage import Store
 
-KINDS = {"wms", "tms", "crm", "knowledge", "analytics", "edi", "portal"}
+KINDS = {"tms", "crm", "knowledge", "analytics", "edi", "portal"}
+# Services that now require a bearer token from the portal's service identity.
+SERVICE_TOKEN_TARGETS = frozenset({"erp", "wms"})
 SERVICE_URLS = {
     "erp": "http://erp:8101",
+    "wms": "http://wms:8102",
     "wms": "http://wms:8000",
     "tms": "http://tms:8000",
     "crm": "http://crm:8000",
@@ -131,41 +134,7 @@ def create_app(kind: str, db_path: str | None = None) -> FastAPI:
                 return []
             return store.events()
 
-    if kind == "wms":
-        @app.get("/v1/warehouse/orders")
-        def all_warehouse():
-            return store.all("warehouse_orders")
-
-        @app.get("/v1/warehouse/orders/{order_id}")
-        def warehouse_order(order_id: str):
-            return require(store.get("warehouse_orders", order_id), "Warehouse order")
-
-        @app.post("/v1/warehouse/orders/{order_id}/pick")
-        def pick(order_id: str, payload: PickInput):
-            rec = require(store.get("warehouse_orders", order_id), "Warehouse order")
-            if rec["dispatched"]:
-                raise HTTPException(409, "Cannot pick a dispatched order")
-            if rec["picked"] + payload.quantity > rec["allocated"]:
-                raise HTTPException(409, "Picked quantity would exceed allocation")
-            rec["picked"] += payload.quantity
-            return store.put("warehouse_orders", rec, "picked")
-
-        @app.post("/v1/warehouse/orders/{order_id}/dispatch")
-        def dispatch(order_id: str):
-            rec = require(store.get("warehouse_orders", order_id), "Warehouse order")
-            if rec["dispatched"]:
-                raise HTTPException(409, "Already dispatched")
-            if rec["picked"] != rec["allocated"]:
-                raise HTTPException(409, "Cannot dispatch until all allocated units are picked")
-            rec["packed"] = rec["picked"]
-            rec["dispatched"] = True
-            return store.put("warehouse_orders", rec, "dispatched")
-
-        @app.get("/v1/inventory")
-        def inventory():
-            return store.all("inventory")
-
-    elif kind == "tms":
+    if kind == "tms":
         @app.get("/v1/shipments")
         def shipments():
             return store.all("shipments")
@@ -272,7 +241,7 @@ def create_app(kind: str, db_path: str | None = None) -> FastAPI:
         async def get_json(client: httpx.AsyncClient, service: str, path: str):
             try:
                 # The ERP requires a bearer token; the other simulators do not.
-                headers = await service_token.headers() if service == "erp" else {}
+                headers = await service_token.headers() if service in SERVICE_TOKEN_TARGETS else {}
                 response = await client.get(upstream(service) + path, headers=headers)
                 response.raise_for_status()
                 return {"ok": True, "data": response.json()}
@@ -391,7 +360,8 @@ def create_app(kind: str, db_path: str | None = None) -> FastAPI:
             require_role(user, fulfilment_roles)
             async with httpx.AsyncClient(timeout=4.0) as client:
                 try:
-                    resp = await client.post(upstream("wms") + "/v1/warehouse/orders/" + order_id + "/dispatch")
+                    resp = await client.post(upstream("wms") + "/v1/warehouse/orders/" + order_id + "/dispatch",
+                                             headers=await service_token.headers())
                 except httpx.HTTPError:
                     raise HTTPException(503, "WMS temporarily unavailable")
                 if resp.status_code >= 400:

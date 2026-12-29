@@ -7,14 +7,6 @@ def client(kind, tmp_path):
     return TestClient(create_app(kind, str(tmp_path / (kind + ".db"))))
 
 
-def test_wms_cannot_dispatch_unpicked_goods(tmp_path):
-    with client("wms", tmp_path) as c:
-        assert c.post("/v1/warehouse/orders/ORD-10246/dispatch").status_code == 409
-        assert c.post("/v1/warehouse/orders/ORD-10246/pick", json={"quantity": 120}).status_code == 200
-        assert c.post("/v1/warehouse/orders/ORD-10246/dispatch").status_code == 200
-        assert c.post("/v1/warehouse/orders/ORD-10246/dispatch").status_code == 409
-
-
 def test_tms_update(tmp_path):
     with client("tms", tmp_path) as c:
         assert c.patch("/v1/shipments/order/ORD-10245", json={
@@ -73,6 +65,6 @@ def test_durable_state(tmp_path):
 
 
 def test_health(tmp_path):
-    for kind in ("wms", "tms", "crm", "knowledge", "analytics", "edi", "portal"):
+    for kind in ("tms", "crm", "knowledge", "analytics", "edi", "portal"):
         with client(kind, tmp_path) as c:
             assert c.get("/healthz").json()["app"] == kind

@@ -3,3 +3,7 @@
 -- production credentials come from a secret store and are never committed.
 CREATE ROLE erp_app LOGIN PASSWORD 'erp-dev-only';
 CREATE DATABASE erp OWNER erp_app;
+
+-- WMS (phase 3)
+CREATE ROLE wms_app LOGIN PASSWORD 'wms-dev-only';
+CREATE DATABASE wms OWNER wms_app;

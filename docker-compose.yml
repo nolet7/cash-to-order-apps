@@ -11,13 +11,6 @@ x-service: &common
     retries: 3
 
 services:
-  wms:
-    <<: *common
-    environment:
-      APP_KIND: wms
-      DATA_DIR: /data
-    ports: ["127.0.0.1:8102:8000"]
-    volumes: ["./volumes/wms:/data"]
   tms:
     <<: *common
     environment:
@@ -60,12 +53,12 @@ services:
       BFF_TOKEN_URL: http://keycloak:8080/realms/lsk-enterprise/protocol/openid-connect/token
       BFF_CLIENT_ID: lsk-portal-bff
       BFF_CLIENT_SECRET: dev-only-bff-secret
-      WMS_URL: http://wms:8000
       TMS_URL: http://tms:8000
       CRM_URL: http://crm:8000
       KNOWLEDGE_URL: http://knowledge:8000
       ANALYTICS_URL: http://analytics:8000
       EDI_URL: http://edi:8000
+      WMS_URL: http://wms:8102
     depends_on:
       erp: {condition: service_healthy}
       wms: {condition: service_healthy}
@@ -139,6 +132,35 @@ services:
       retries: 5
     depends_on:
       erp-db: {condition: service_healthy}
+      keycloak: {condition: service_started}
+
+  # ---- WMS on PostgreSQL (phase 3). Replaces the legacy simulator on port 8102 (ADR 0004). ----
+  wms:
+    build:
+      context: .
+      dockerfile: services/wms/Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+asyncpg://wms_app:wms-dev-only@erp-db:5432/wms
+      JWT_ISSUER: http://localhost:8180/realms/lsk-enterprise
+      JWT_AUDIENCE: lsk-wms
+      JWKS_URL: http://keycloak:8080/realms/lsk-enterprise/protocol/openid-connect/certs
+      ERP_URL: http://erp:8101
+      ERP_TOKEN_URL: http://keycloak:8080/realms/lsk-enterprise/protocol/openid-connect/token
+      ERP_CLIENT_ID: lsk-wms-svc
+      ERP_CLIENT_SECRET: dev-only-wms-svc-secret
+      RUN_MIGRATIONS: "true"
+      SEED_PROFILE: light
+      SEED_TENANT: lsk-us
+    ports: ["127.0.0.1:8102:8102"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8102/readyz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    depends_on:
+      erp-db: {condition: service_healthy}
+      erp: {condition: service_healthy}
       keycloak: {condition: service_started}
 
 volumes:

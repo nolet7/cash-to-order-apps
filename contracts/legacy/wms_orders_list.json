@@ -1,0 +1,1 @@
+[{"id":"ORD-10245","sku":"SUGAR-IND-50","allocated":500,"picked":500,"packed":500,"dispatched":true,"warehouse":"WH-FL-01"},{"id":"ORD-10246","sku":"SUGAR-REF-50","allocated":200,"picked":80,"packed":0,"dispatched":false,"warehouse":"WH-FL-01"},{"id":"ORD-10247","sku":"SUGAR-RAW-KG","allocated":1200,"picked":0,"packed":0,"dispatched":false,"warehouse":"WH-TX-02"}]

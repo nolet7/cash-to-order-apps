@@ -1,18 +1,6 @@
 """Completely fictional commercial data for a realistic order-to-cash exercise."""
 
 SEED = {
-    "wms": {
-        "warehouse_orders": [
-            {"id": "ORD-10245", "sku": "SUGAR-IND-50", "allocated": 500, "picked": 500, "packed": 500, "dispatched": True, "warehouse": "WH-FL-01"},
-            {"id": "ORD-10246", "sku": "SUGAR-REF-50", "allocated": 200, "picked": 80, "packed": 0, "dispatched": False, "warehouse": "WH-FL-01"},
-            {"id": "ORD-10247", "sku": "SUGAR-RAW-KG", "allocated": 1200, "picked": 0, "packed": 0, "dispatched": False, "warehouse": "WH-TX-02"}
-        ],
-        "inventory": [
-            {"id": "SUGAR-IND-50", "description": "Industrial sugar 50-lb bag", "on_hand": 8000, "allocated": 500},
-            {"id": "SUGAR-REF-50", "description": "Refined sugar 50-lb bag", "on_hand": 3000, "allocated": 200},
-            {"id": "SUGAR-RAW-KG", "description": "Raw sugar (kg)", "on_hand": 10000, "allocated": 1200}
-        ]
-    },
     "tms": {
         "shipments": [
             {"id": "SHP-45001", "order_id": "ORD-10245", "carrier": "Demo Freight", "status": "delayed", "exception": "Carrier mechanical issue", "eta": "2026-12-29T14:00:00-05:00", "tracking_number": "DF-90001"},

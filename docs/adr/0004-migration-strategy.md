@@ -26,3 +26,11 @@ The live stack must run at every commit, and the legacy services are consumed by
 - The portal (BFF) switched to a client-credentials token (`lsk-portal-bff`, read-only service account) in the same change, because the ERP now requires a bearer token.
 - Legacy data in `volumes/erp/` is no longer read. It can be deleted.
 - Other simulators (WMS, TMS, CRM, knowledge, analytics, EDI) are still legacy. Each one replaces the same way.
+
+## Cutover record: WMS (phase 3)
+
+- The new WMS (`services/wms`, PostgreSQL database `wms`, role `wms_app`) replaced the legacy simulator on port 8102. The legacy WMS branch, seed rows and tests were removed in the same change.
+- Contract gate: `services/wms/tests/test_compat_contract.py` replays `contracts/legacy/wms_*.json` against `/v1/warehouse/orders`. Order shapes and values match. `/v1/inventory` now totals every warehouse, so its numbers differ from the three-order legacy snapshot. The golden warehouse balances are checked through `/v2` instead.
+- The portal sends its service token to the WMS as well as the ERP, including on dispatch.
+- The WMS reads confirmed ERP orders through the ERP's `/v2` API with its own read-only service identity (`lsk-wms-svc`). It never queries the ERP database.
+- Other simulators (TMS, CRM, knowledge, analytics, EDI) are still legacy.

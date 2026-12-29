@@ -93,6 +93,17 @@
             "access.token.claim": "true",
             "userinfo.token.claim": "true"
           }
+        },
+        {
+          "name": "wms-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "lsk-wms",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
         }
       ]
     },
@@ -172,6 +183,101 @@
       "publicClient": false,
       "clientAuthenticatorType": "client-secret",
       "secret": "dev-only-bff-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "erp-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "lsk-erp",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "name": "tenant-id-lab",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "tenant_id",
+            "claim.value": "lsk-us",
+            "jsonType.label": "String",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "false"
+          }
+        },
+        {
+          "name": "wms-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "lsk-wms",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "lsk-wms-ui",
+      "name": "Warehouse web application (public, PKCE required, no password grant)",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:8102/*",
+        "http://localhost:18102/*"
+      ],
+      "webOrigins": [
+        "http://localhost:8102",
+        "http://localhost:18102"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "wms-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "lsk-wms",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "name": "tenant-id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "tenant_id",
+            "claim.name": "tenant_id",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "lsk-wms-svc",
+      "name": "Warehouse service identity (confidential, client credentials, dev secret)",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "dev-only-wms-svc-secret",
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": true,
@@ -394,9 +500,42 @@
       "enabled": true,
       "serviceAccountClientId": "lsk-portal-bff",
       "realmRoles": [
+        "executive_viewer",
+        "warehouse_operator"
+      ],
+      "attributes": {}
+    },
+    {
+      "username": "service-account-lsk-wms-svc",
+      "enabled": true,
+      "serviceAccountClientId": "lsk-wms-svc",
+      "realmRoles": [
         "executive_viewer"
       ],
       "attributes": {}
+    },
+    {
+      "username": "morgan.warehouse",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "morgan.warehouse@example.com",
+      "firstName": "Morgan",
+      "lastName": "Warehouse",
+      "realmRoles": [
+        "warehouse_manager"
+      ],
+      "attributes": {
+        "tenant_id": [
+          "lsk-us"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "dev-only-password",
+          "temporary": false
+        }
+      ]
     }
   ]
 }

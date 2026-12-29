@@ -164,3 +164,53 @@ Scope actually delivered: the ERP is a real application (PostgreSQL, Keycloak si
 1. Decide the order for the other six applications (see the message to the user).
 2. Multi-tenant key design before a second tenant gets data.
 3. Phase 2 completion: pricing rules, AR payments and credit notes, approval workflow expansion, outbox relay to Kafka.
+
+## Phase 3 slice: WMS with UI, cutover on port 8102 (this update)
+
+Scope delivered: a real warehouse application on PostgreSQL with stock balances, release from the ERP, picking, packing, dispatch, adjustments, movement history, a dashboard, Keycloak sign-in and its own UI. Only the ERP and the WMS have real UIs. TMS, CRM, knowledge, analytics and EDI still have only legacy simulators.
+
+### Commands run and results (exact)
+
+- `docker compose -f compose.test.yml run --build --rm erp-tests`: **27 passed** (shared library), **43 passed** (ERP), exit **0**.
+- `docker compose -f compose.test.yml run --build --rm wms-tests`: **23 passed**, exit **0**. Covers release (including a repeat and a double-click race), shortage refusal, explicit ERP outage (503), role refusal, pick, pack and dispatch ordering, duplicate dispatch, adjustments and the undercut guard, database CHECK constraints, tenant isolation, legacy contract replay and legacy error messages, and migrations.
+- `backend` legacy suite: **19 passed** (after removing the legacy WMS branch and its test).
+- `npm run build -w @lsk/wms-ui`: exit **0**.
+- Live stack, after cutover: `wms` on 8102 returns 401 anonymously and `/readyz` is ready. Portal overview for ORD-10245 shows ERP, WMS, TMS and analytics OK. Portal dispatch returns 409 for ORD-10306 (already dispatched) and 404 for ORD-10305 (not released to the WMS).
+- Live fulfilment cycle through the API: release ORD-10306 to WH-FL-01 (201). Stock moved from 8,000 on hand and 0 allocated to 8,000 and 100. Picks of 100 and 50, then pack and dispatch (200 each). Stock then read 7,900 and 0. A second dispatch returned `duplicate_dispatch`. An operator's release returned 403. A draft ERP order was refused with `erp_status_not_releasable`.
+- Persistence: ORD-10306 stayed dispatched across `docker compose restart wms`.
+- Host Chrome pass (DevTools): Keycloak PKCE sign-in as `morgan.warehouse`. Dashboard renders live figures and charts. An inventory adjustment (+10 with a reason) updated the on-hand figure and showed the confirmation. Fulfilment detail for ORD-10246 shows 80 of 200 picked, with Pack and Dispatch correctly disabled. Console is clean.
+
+### Bugs found and fixed in this slice
+
+- **Race in order state changes.** Two concurrent dispatches both passed the status check, and the second returned a 500 from the outbox's unique key. Fixed with a per-order PostgreSQL advisory lock, taken before any status check in release, pick, pack and dispatch. Covered by the double-click dispatch and double-click release tests.
+- A repeat release returned 201 instead of 200. Fixed: the route now sets the status from the result.
+- The legacy pick body carries only `quantity`, but the route used the v2 schema, which requires `sku`. Fixed with a legacy body model.
+- The release page could not show shortages, because the shared error class did not carry `details`. Fixed in the WMS client.
+- Compose: the portal already had a `WMS_URL` line, so my addition created a duplicate key and blocked the deploy. Caught before any container changed.
+- Stray files were written outside the repo twice (under `forward-designs/`). Both were removed; the folder held only those files.
+
+### Decisions recorded in this slice
+
+- Release is all-or-nothing. A shortage refuses the whole order and lists each short SKU with requested and available quantities. Nothing is allocated.
+- Stock rows carry database CHECK constraints: no negative on-hand, no over-allocation, picked never above allocated, packed never above picked.
+- Dispatch removes packed quantity from both on-hand and allocated, in one transaction per order.
+- Legacy `/v1/inventory` changed meaning, as recorded in ADR 0004.
+- Golden stock: IND-50 at FL 8,500 with 500 dispatched (8,000 on hand after dispatch); REF-50 at FL 3,000 with 200 allocated; RAW-KG at TX 10,000 with 1,200 allocated. Generated orders draw only from OH, CA and NY, so the golden numbers stay exact.
+- The WMS reads ERP orders with its service identity. It does not update ERP order status yet.
+
+### Known gaps (not done)
+
+- No event relay. The WMS stages `inventory.reserved`, `warehouse.picking_completed`, `warehouse.packing_completed` and `warehouse.order_dispatched` in the outbox, but nothing publishes them, and the ERP is not told when an order ships. The ERP order stays `confirmed` after dispatch.
+- Shortages are refused, not backordered. Partial fulfilment and backorder workflows are not built, and no shortage event is emitted.
+- Zones, storage bins, lot and batch tracking, putaway, replenishment, cycle-count schedules, transfers, damaged goods and returns are not built.
+- Pick accuracy, inventory accuracy and fulfilment performance dashboards are not built. The dashboard shows availability, status counts, shortages and allocation by warehouse.
+- Stock is seeded for the light profile only, for tenant `lsk-us`.
+- The portal's service identity now has the `warehouse_operator` role, so the portal can dispatch on behalf of ops users. That is broader than read-only, and it is an accepted demo trade-off.
+- The `wms` database and role were created on the live server by hand. `infra/postgres/init` now includes them for fresh installs.
+- Playwright tests are still not written; browser checks were manual.
+- Live data: the WMS contains the release and dispatch of ORD-10306 from this session. Reset it by dropping and recreating the `wms` database before handoff.
+
+### Next actions
+
+1. Event relay (Kafka) so the ERP learns of dispatch and the WMS receives ERP confirmations without polling.
+2. Next vertical slice: TMS (phase 4), or finish phase 2 (ERP pricing, payments, credit notes) first.
