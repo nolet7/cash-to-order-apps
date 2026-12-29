@@ -1,0 +1,210 @@
+name: c2o-erp-test
+# Disposable test environment for the ERP service. Not used by the live lab stack in docker-compose.yml.
+#
+# Run:  docker compose -f compose.test.yml run --rm erp-tests
+#
+# Credentials below are for this throwaway test environment only.
+services:
+  erp-db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: erp
+      POSTGRES_PASSWORD: erp-test-only
+      POSTGRES_DB: erp_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U erp -d erp_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Keycloak in development mode with the synthetic realm imported (infra/keycloak).
+  # KC_HOSTNAME pins the issuer so tokens carry the same iss whether fetched from the host or
+  # from inside the network. Services reach the realm by internal URL for JWKS and token calls.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: dev-only-admin
+      KC_HOSTNAME: http://localhost:8180
+    volumes:
+      - ./infra/keycloak:/opt/keycloak/data/import:ro
+
+  erp-tests:
+    build:
+      context: .
+      dockerfile: services/erp/Dockerfile.test
+    environment:
+      DATABASE_URL: postgresql+asyncpg://erp:erp-test-only@erp-db:5432/erp_test
+    depends_on:
+      erp-db:
+        condition: service_healthy
+
+  wms-db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: wms
+      POSTGRES_PASSWORD: wms-test-only
+      POSTGRES_DB: wms_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wms -d wms_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  wms-tests:
+    build:
+      context: .
+      dockerfile: services/wms/Dockerfile.test
+    environment:
+      DATABASE_URL: postgresql+asyncpg://wms:wms-test-only@wms-db:5432/wms_test
+    depends_on:
+      wms-db:
+        condition: service_healthy
+
+  kafka:
+    image: apache/kafka:3.9.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      CLUSTER_ID: 4L6g3nShT-eMCtK--X86sw
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list > /dev/null 2>&1"]
+      interval: 3s
+      timeout: 10s
+      retries: 40
+
+  tms-db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: tms
+      POSTGRES_PASSWORD: tms-test-only
+      POSTGRES_DB: tms_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tms -d tms_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  tms-tests:
+    build:
+      context: .
+      dockerfile: services/tms/Dockerfile.test
+    environment:
+      DATABASE_URL: postgresql+asyncpg://tms:tms-test-only@tms-db:5432/tms_test
+    depends_on:
+      tms-db:
+        condition: service_healthy
+
+  crm-db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: crm
+      POSTGRES_PASSWORD: crm-test-only
+      POSTGRES_DB: crm_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crm -d crm_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  crm-tests:
+    build:
+      context: .
+      dockerfile: services/crm/Dockerfile.test
+    environment:
+      DATABASE_URL: postgresql+asyncpg://crm:crm-test-only@crm-db:5432/crm_test
+    depends_on:
+      crm-db:
+        condition: service_healthy
+
+  knowledge-db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: knowledge
+      POSTGRES_PASSWORD: knowledge-test-only
+      POSTGRES_DB: knowledge_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U knowledge -d knowledge_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  knowledge-tests:
+    build:
+      context: .
+      dockerfile: services/knowledge/Dockerfile.test
+    environment:
+      DATABASE_URL: postgresql+asyncpg://knowledge:knowledge-test-only@knowledge-db:5432/knowledge_test
+    depends_on:
+      knowledge-db:
+        condition: service_healthy
+
+  edi-db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: edi
+      POSTGRES_PASSWORD: edi-test-only
+      POSTGRES_DB: edi_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U edi -d edi_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  edi-tests:
+    build:
+      context: .
+      dockerfile: services/edi/Dockerfile.test
+    environment:
+      DATABASE_URL: postgresql+asyncpg://edi:edi-test-only@edi-db:5432/edi_test
+    depends_on:
+      edi-db:
+        condition: service_healthy
+
+  analytics-db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: analytics
+      POSTGRES_PASSWORD: analytics-test-only
+      POSTGRES_DB: analytics_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U analytics -d analytics_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  analytics-tests:
+    build:
+      context: .
+      dockerfile: services/analytics/Dockerfile.test
+    environment:
+      DATABASE_URL: postgresql+asyncpg://analytics:analytics-test-only@analytics-db:5432/analytics_test
+    depends_on:
+      analytics-db:
+        condition: service_healthy
+

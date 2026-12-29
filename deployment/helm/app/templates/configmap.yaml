@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "lsk-app.fullname" . }}-config
+  labels:
+    {{- include "lsk-app.labels" . | nindent 4 }}
+data:
+  SEED_PROFILE: {{ .Values.config.seedProfile | quote }}
+  SEED_TENANT: {{ .Values.config.seedTenant | quote }}
+  TOKEN_TTL_SECONDS: {{ .Values.config.tokenTtlSeconds | quote }}
+  RATE_LIMIT_PER_MINUTE: {{ .Values.config.rateLimitPerMinute | quote }}
+  WEBHOOK_DISPATCH: {{ .Values.config.webhookDispatch | quote }}
+  DATA_DIR: {{ .Values.application.dataDir | quote }}

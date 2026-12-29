@@ -1,0 +1,300 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "RdsProjectInstances",
+      "Effect": "Allow",
+      "Action": [
+        "rds:CreateDBInstance",
+        "rds:CreateDBSubnetGroup",
+        "rds:CreateDBParameterGroup",
+        "rds:CreateDBSnapshot",
+        "rds:ModifyDBInstance",
+        "rds:ModifyDBSubnetGroup",
+        "rds:ModifyDBParameterGroup",
+        "rds:DeleteDBInstance",
+        "rds:DeleteDBSubnetGroup",
+        "rds:DeleteDBParameterGroup",
+        "rds:DeleteDBSnapshot",
+        "rds:StartDBInstance",
+        "rds:StopDBInstance",
+        "rds:RebootDBInstance",
+        "rds:AddTagsToResource",
+        "rds:RemoveTagsFromResource"
+      ],
+      "Resource": [
+        "arn:aws:rds:__REGION__:__ACCOUNT_ID__:db:lsk-development-*",
+        "arn:aws:rds:__REGION__:__ACCOUNT_ID__:subgrp:lsk-development-*",
+        "arn:aws:rds:__REGION__:__ACCOUNT_ID__:pg:lsk-development-*",
+        "arn:aws:rds:__REGION__:__ACCOUNT_ID__:snapshot:lsk-development-*",
+        "arn:aws:rds:__REGION__:__ACCOUNT_ID__:snapshot:rds:lsk-development-*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "__REGION__"
+        },
+        "ForAllValues:StringEquals": {
+          "aws:TagKeys": [
+            "project",
+            "Environment",
+            "Provider",
+            "ManagedBy",
+            "Name"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "KmsCreateProjectKeys",
+      "Effect": "Allow",
+      "Action": [
+        "kms:CreateKey"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "__REGION__",
+          "aws:RequestTag/project": "lsk"
+        },
+        "ForAllValues:StringEquals": {
+          "aws:TagKeys": [
+            "project",
+            "Environment",
+            "Provider",
+            "ManagedBy",
+            "Name"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "KmsModifyProjectKeys",
+      "Effect": "Allow",
+      "Action": [
+        "kms:TagResource",
+        "kms:UntagResource",
+        "kms:EnableKeyRotation",
+        "kms:PutKeyPolicy",
+        "kms:ScheduleKeyDeletion",
+        "kms:CancelKeyDeletion",
+        "kms:CreateAlias",
+        "kms:DeleteAlias",
+        "kms:UpdateAlias"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "__REGION__",
+          "aws:ResourceTag/project": "lsk"
+        }
+      }
+    },
+    {
+      "Sid": "KmsGrantsForProjectResources",
+      "Effect": "Allow",
+      "Action": "kms:CreateGrant",
+      "Resource": "*",
+      "Condition": {
+        "Bool": {
+          "kms:GrantIsForAWSResource": "true"
+        },
+        "StringEquals": {
+          "aws:RequestedRegion": "__REGION__"
+        }
+      }
+    },
+    {
+      "Sid": "SecretsProjectOnly",
+      "Effect": "Allow",
+      "Action": [
+        "secretsmanager:CreateSecret",
+        "secretsmanager:PutSecretValue",
+        "secretsmanager:UpdateSecret",
+        "secretsmanager:GetSecretValue",
+        "secretsmanager:DescribeSecret",
+        "secretsmanager:TagResource",
+        "secretsmanager:UntagResource",
+        "secretsmanager:RestoreSecret",
+        "secretsmanager:DeleteSecret"
+      ],
+      "Resource": "arn:aws:secretsmanager:__REGION__:__ACCOUNT_ID__:secret:lsk-development/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "__REGION__"
+        },
+        "ForAllValues:StringEquals": {
+          "aws:TagKeys": [
+            "project",
+            "Environment",
+            "Provider",
+            "ManagedBy",
+            "Name"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "S3ProjectBuckets",
+      "Effect": "Allow",
+      "Action": [
+        "s3:CreateBucket",
+        "s3:PutBucketVersioning",
+        "s3:PutEncryptionConfiguration",
+        "s3:PutBucketPublicAccessBlock",
+        "s3:PutBucketOwnershipControls",
+        "s3:PutLifecycleConfiguration",
+        "s3:PutBucketPolicy",
+        "s3:PutBucketTagging",
+        "s3:GetBucketPolicy",
+        "s3:GetBucketPublicAccessBlock",
+        "s3:GetBucketVersioning",
+        "s3:GetEncryptionConfiguration",
+        "s3:GetBucketOwnershipControls",
+        "s3:GetLifecycleConfiguration",
+        "s3:GetBucketTagging",
+        "s3:GetBucketLocation",
+        "s3:ListBucket",
+        "s3:ListBucketVersions",
+        "s3:DeleteBucket",
+        "s3:DeleteBucketPolicy",
+        "s3:DeleteObject",
+        "s3:DeleteObjectVersion"
+      ],
+      "Resource": [
+        "arn:aws:s3:::lsk-development-*",
+        "arn:aws:s3:::lsk-development-*/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "__REGION__"
+        }
+      }
+    },
+    {
+      "Sid": "NoPublicS3Acls",
+      "Effect": "Deny",
+      "Action": [
+        "s3:PutBucketAcl",
+        "s3:PutObjectAcl"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringLike": {
+          "s3:x-amz-acl": [
+            "public-read*",
+            "public-write*",
+            "authenticated-read"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "TerraformStateBucketAndLock",
+      "Effect": "Allow",
+      "Action": [
+        "s3:ListBucket",
+        "s3:GetBucketVersioning",
+        "s3:GetEncryptionConfiguration",
+        "s3:GetBucketPublicAccessBlock",
+        "s3:GetBucketPolicy",
+        "s3:GetObject",
+        "s3:GetObjectVersion",
+        "s3:PutObject",
+        "s3:DeleteObject"
+      ],
+      "Resource": [
+        "arn:aws:s3:::lsk-cash-to-order-tfstate-__ACCOUNT_ID__-__REGION__",
+        "arn:aws:s3:::lsk-cash-to-order-tfstate-__ACCOUNT_ID__-__REGION__/*"
+      ]
+    },
+    {
+      "Sid": "AcmRequestProjectCertificates",
+      "Effect": "Allow",
+      "Action": [
+        "acm:RequestCertificate",
+        "acm:AddTagsToCertificate"
+      ],
+      "Resource": "arn:aws:acm:__REGION__:__ACCOUNT_ID__:certificate/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "__REGION__",
+          "aws:RequestTag/project": "lsk"
+        },
+        "ForAllValues:StringEquals": {
+          "aws:TagKeys": [
+            "project",
+            "Environment",
+            "Provider",
+            "ManagedBy",
+            "Name"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "AcmModifyOnlyProjectCertificates",
+      "Effect": "Allow",
+      "Action": [
+        "acm:DeleteCertificate",
+        "acm:RemoveTagsFromCertificate",
+        "acm:GetCertificate"
+      ],
+      "Resource": "arn:aws:acm:__REGION__:__ACCOUNT_ID__:certificate/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "__REGION__",
+          "aws:ResourceTag/project": "lsk"
+        }
+      }
+    },
+    {
+      "Sid": "DenyUntaggingAuthorizationTag",
+      "Effect": "Deny",
+      "Action": [
+        "ec2:DeleteTags",
+        "ecr:UntagResource",
+        "rds:RemoveTagsFromResource",
+        "eks:UntagResource",
+        "kms:UntagResource",
+        "secretsmanager:UntagResource",
+        "logs:UntagResource",
+        "acm:RemoveTagsFromCertificate",
+        "elasticloadbalancing:RemoveTags"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "ForAnyValue:StringEquals": {
+          "aws:TagKeys": [
+            "project"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "BudgetsProjectOnly",
+      "Effect": "Allow",
+      "Action": [
+        "budgets:ModifyBudget"
+      ],
+      "Resource": "arn:aws:budgets::__ACCOUNT_ID__:budget/lsk-development-*"
+    },
+    {
+      "Sid": "LogsProjectGroups",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogGroup",
+        "logs:PutRetentionPolicy",
+        "logs:DeleteLogGroup",
+        "logs:TagResource",
+        "logs:UntagResource",
+        "logs:ListTagsForResource"
+      ],
+      "Resource": [
+        "arn:aws:logs:__REGION__:__ACCOUNT_ID__:log-group:/aws/eks/lsk-development*",
+        "arn:aws:logs:__REGION__:__ACCOUNT_ID__:log-group:/aws/eks/lsk-development*:*",
+        "arn:aws:logs:__REGION__:__ACCOUNT_ID__:log-group:/aws/rds/instance/lsk-development*",
+        "arn:aws:logs:__REGION__:__ACCOUNT_ID__:log-group:/aws/rds/instance/lsk-development*:*"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,119 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadRolesAndInstanceProfiles",
+      "Effect": "Allow",
+      "Action": ["iam:GetRole", "iam:GetRolePolicy", "iam:ListRolePolicies", "iam:ListAttachedRolePolicies", "iam:ListInstanceProfiles", "iam:GetInstanceProfile"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "PassPreCreatedPodRolesToPodIdentity",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": [
+        "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-erp-pod",
+        "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-wms-pod",
+        "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-tms-pod",
+        "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-crm-pod",
+        "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-knowledge-pod",
+        "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-analytics-pod",
+        "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-edi-pod",
+        "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-aws-lb-controller",
+        "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-external-secrets",
+        "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-ebs-csi"
+      ],
+      "Condition": { "StringEquals": { "iam:PassedToService": "pods.eks.amazonaws.com" } }
+    },
+    {
+      "Sid": "PassPreCreatedClusterRoleToEks",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-eks-cluster",
+      "Condition": { "StringEquals": { "iam:PassedToService": "eks.amazonaws.com" } }
+    },
+    {
+      "Sid": "PassPreCreatedNodeRoleToEksAndEc2",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-eks-nodes",
+      "Condition": { "StringEquals": { "iam:PassedToService": ["eks.amazonaws.com", "ec2.amazonaws.com"] } }
+    },
+    {
+      "Sid": "ServiceLinkedRolesForTheServicesUsed",
+      "Effect": "Allow",
+      "Action": "iam:CreateServiceLinkedRole",
+      "Resource": "arn:aws:iam::__ACCOUNT_ID__:role/aws-service-role/*",
+      "Condition": {
+        "StringEquals": {
+          "iam:AWSServiceName": [
+            "eks.amazonaws.com",
+            "eks-nodegroup.amazonaws.com",
+            "elasticloadbalancing.amazonaws.com",
+            "autoscaling.amazonaws.com",
+            "rds.amazonaws.com"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "DenyAllWritesToProjectRoles",
+      "Effect": "Deny",
+      "Action": [
+        "iam:CreateRole",
+        "iam:DeleteRole",
+        "iam:UpdateRole",
+        "iam:UpdateRoleDescription",
+        "iam:UpdateAssumeRolePolicy",
+        "iam:PutRolePolicy",
+        "iam:DeleteRolePolicy",
+        "iam:AttachRolePolicy",
+        "iam:DetachRolePolicy",
+        "iam:PutRolePermissionsBoundary",
+        "iam:DeleteRolePermissionsBoundary",
+        "iam:TagRole",
+        "iam:UntagRole",
+        "iam:AddRoleToInstanceProfile",
+        "iam:RemoveRoleFromInstanceProfile"
+      ],
+      "Resource": "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-*"
+    },
+    {
+      "Sid": "DenyChangesToDeployerPoliciesAndBoundary",
+      "Effect": "Deny",
+      "Action": ["iam:CreatePolicyVersion", "iam:SetDefaultPolicyVersion", "iam:DeletePolicy", "iam:DeletePolicyVersion"],
+      "Resource": [
+        "arn:aws:iam::__ACCOUNT_ID__:policy/LSKCashToOrderDeploymentPolicy*",
+        "arn:aws:iam::__ACCOUNT_ID__:policy/lsk-development-role-boundary",
+        "arn:aws:iam::__ACCOUNT_ID__:policy/lsk-development-eks-cluster-boundary",
+        "arn:aws:iam::__ACCOUNT_ID__:policy/LSKCashToOrderAssumeDeploymentRole"
+      ]
+    },
+    {
+      "Sid": "HardStopsOutsideTheProject",
+      "Effect": "Deny",
+      "Action": [
+        "organizations:*",
+        "account:*",
+        "billing:*",
+        "aws-portal:*",
+        "iam:CreateUser",
+        "iam:DeleteUser",
+        "iam:CreateAccessKey",
+        "iam:UpdateAccessKey",
+        "iam:CreateLoginProfile",
+        "iam:UpdateLoginProfile",
+        "iam:CreateGroup",
+        "iam:AddUserToGroup",
+        "iam:AttachUserPolicy",
+        "iam:PutUserPolicy",
+        "iam:CreateVirtualMFADevice",
+        "iam:CreateOpenIDConnectProvider",
+        "iam:CreateSAMLProvider",
+        "iam:UpdateAccountPasswordPolicy",
+        "iam:DeleteAccountPasswordPolicy"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

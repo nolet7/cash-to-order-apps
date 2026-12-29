@@ -1,0 +1,102 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ProjectObjectStorage",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:GetObjectVersion", "s3:ListBucket", "s3:GetBucketLocation"],
+      "Resource": ["arn:aws:s3:::lsk-development-*", "arn:aws:s3:::lsk-development-*/*"]
+    },
+    {
+      "Sid": "ProjectSecretsReadOnly",
+      "Effect": "Allow",
+      "Action": ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"],
+      "Resource": "arn:aws:secretsmanager:__REGION__:__ACCOUNT_ID__:secret:lsk-development/*"
+    },
+    {
+      "Sid": "ProjectKeysOnly",
+      "Effect": "Allow",
+      "Action": ["kms:Decrypt", "kms:Encrypt", "kms:GenerateDataKey", "kms:GenerateDataKeyWithoutPlaintext", "kms:ReEncryptFrom", "kms:ReEncryptTo", "kms:DescribeKey"],
+      "Resource": "*",
+      "Condition": { "StringEquals": { "aws:ResourceTag/project": "lsk" } }
+    },
+    {
+      "Sid": "ReadAndDescribe",
+      "Effect": "Allow",
+      "Action": ["ec2:Describe*", "elasticloadbalancing:Describe*", "acm:ListCertificates", "acm:DescribeCertificate", "acm:GetCertificate", "iam:ListServerCertificates", "iam:GetServerCertificate", "sts:GetCallerIdentity"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "LoadBalancerControllerClusterScoped",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:CreateSecurityGroup",
+        "ec2:CreateTags",
+        "ec2:AuthorizeSecurityGroupIngress",
+        "ec2:RevokeSecurityGroupIngress",
+        "ec2:DeleteSecurityGroup",
+        "elasticloadbalancing:CreateLoadBalancer",
+        "elasticloadbalancing:CreateTargetGroup",
+        "elasticloadbalancing:CreateListener",
+        "elasticloadbalancing:CreateRule",
+        "elasticloadbalancing:AddTags",
+        "elasticloadbalancing:RemoveTags",
+        "elasticloadbalancing:DeleteLoadBalancer",
+        "elasticloadbalancing:DeleteTargetGroup",
+        "elasticloadbalancing:DeleteListener",
+        "elasticloadbalancing:DeleteRule",
+        "elasticloadbalancing:ModifyLoadBalancerAttributes",
+        "elasticloadbalancing:ModifyListener",
+        "elasticloadbalancing:ModifyListenerAttributes",
+        "elasticloadbalancing:ModifyRule",
+        "elasticloadbalancing:ModifyTargetGroup",
+        "elasticloadbalancing:ModifyTargetGroupAttributes",
+        "elasticloadbalancing:SetIpAddressType",
+        "elasticloadbalancing:SetSecurityGroups",
+        "elasticloadbalancing:SetSubnets",
+        "elasticloadbalancing:RegisterTargets",
+        "elasticloadbalancing:DeregisterTargets"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": { "aws:ResourceTag/elbv2.k8s.aws/cluster": "lsk-development" }
+      }
+    },
+    {
+      "Sid": "LoadBalancerServiceLinkedRole",
+      "Effect": "Allow",
+      "Action": "iam:CreateServiceLinkedRole",
+      "Resource": "arn:aws:iam::__ACCOUNT_ID__:role/aws-service-role/elasticloadbalancing.amazonaws.com/*",
+      "Condition": {
+        "StringEquals": { "iam:AWSServiceName": "elasticloadbalancing.amazonaws.com" }
+      }
+    },
+    {
+      "Sid": "LoadBalancerControllerCreatesTagged",
+      "Effect": "Allow",
+      "Action": ["ec2:CreateSecurityGroup", "ec2:CreateTags", "elasticloadbalancing:CreateLoadBalancer", "elasticloadbalancing:CreateTargetGroup", "elasticloadbalancing:CreateListener", "elasticloadbalancing:CreateRule", "elasticloadbalancing:AddTags"],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": { "aws:RequestTag/elbv2.k8s.aws/cluster": "lsk-development" }
+      }
+    },
+    {
+      "Sid": "EbsCsiClusterVolumesOnly",
+      "Effect": "Allow",
+      "Action": ["ec2:CreateVolume", "ec2:CreateSnapshot", "ec2:CreateTags"],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": { "aws:RequestTag/ebs.csi.aws.com/cluster": "true" }
+      }
+    },
+    {
+      "Sid": "EbsCsiManageOwnVolumes",
+      "Effect": "Allow",
+      "Action": ["ec2:AttachVolume", "ec2:DetachVolume", "ec2:DeleteVolume", "ec2:DeleteSnapshot", "ec2:ModifyVolume", "ec2:DeleteTags"],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": { "aws:ResourceTag/ebs.csi.aws.com/cluster": "true" }
+      }
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /srv
+COPY libs/ /srv/libs/
+RUN pip install --no-cache-dir /srv/libs
+COPY services/knowledge/requirements.txt services/knowledge/requirements-test.txt /srv/services/knowledge/
+RUN pip install --no-cache-dir -r /srv/services/knowledge/requirements.txt -r /srv/services/knowledge/requirements-test.txt
+COPY services/knowledge/ /srv/services/knowledge/
+COPY contracts/ /srv/contracts/
+WORKDIR /srv/services/knowledge
+CMD ["sh", "-c", "pytest -q -p no:cacheprovider"]
