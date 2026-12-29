@@ -23,6 +23,7 @@ class Settings:
     as_of: date = AS_OF
     kafka_bootstrap: str | None = None
     wms_events_topic: str = "lsk.wms.events"
+    crm_events_topic: str = "lsk.crm.events"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -38,4 +39,5 @@ class Settings:
             as_of=date.fromisoformat(os.environ.get("ERP_AS_OF", AS_OF.isoformat())),
             kafka_bootstrap=os.environ.get("KAFKA_BOOTSTRAP") or None,
             wms_events_topic=os.environ.get("WMS_EVENTS_TOPIC", "lsk.wms.events"),
+            crm_events_topic=os.environ.get("CRM_EVENTS_TOPIC", "lsk.crm.events"),
         )

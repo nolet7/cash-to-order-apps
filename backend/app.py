@@ -19,16 +19,14 @@ from auth import COOKIE_NAME, SESSION_TTL, Sessions, authenticate
 from service_token import ServiceToken
 from storage import Store
 
-KINDS = {"crm", "knowledge", "analytics", "edi", "portal"}
+KINDS = {"knowledge", "analytics", "edi", "portal"}
 # Services that now require a bearer token from the portal's service identity.
-SERVICE_TOKEN_TARGETS = frozenset({"erp", "wms", "tms"})
+SERVICE_TOKEN_TARGETS = frozenset({"erp", "wms", "tms", "crm"})
 SERVICE_URLS = {
     "erp": "http://erp:8101",
     "wms": "http://wms:8102",
     "tms": "http://tms:8103",
-    "wms": "http://wms:8000",
-    "tms": "http://tms:8000",
-    "crm": "http://crm:8000",
+    "crm": "http://crm:8104",
     "knowledge": "http://knowledge:8000",
     "analytics": "http://analytics:8000",
     "edi": "http://edi:8000",
@@ -135,34 +133,7 @@ def create_app(kind: str, db_path: str | None = None) -> FastAPI:
                 return []
             return store.events()
 
-    if kind == "crm":
-        @app.get("/v1/customers")
-        def customers():
-            return store.all("customers")
-
-        @app.get("/v1/customers/{customer_id}")
-        def customer(customer_id: str):
-            return require(store.get("customers", customer_id), "Customer")
-
-        @app.get("/v1/cases")
-        def cases(customer_id: str | None = None):
-            items = store.all("cases")
-            return [x for x in items if x["customer_id"] == customer_id] if customer_id else items
-
-        @app.post("/v1/cases", status_code=201)
-        def create_case(payload: CaseInput):
-            if not store.get("customers", payload.customer_id):
-                raise HTTPException(404, "Customer not found")
-            rec = {"id": "CASE-" + uuid.uuid4().hex[:10].upper(), **payload.model_dump(), "status": "open"}
-            return store.put("cases", rec, "case_created")
-
-        @app.patch("/v1/cases/{case_id}")
-        def update_case(case_id: str, payload: CaseStatus):
-            rec = require(store.get("cases", case_id), "Case")
-            rec["status"] = payload.status
-            return store.put("cases", rec, "case_updated")
-
-    elif kind == "knowledge":
+    if kind == "knowledge":
         @app.get("/v1/documents")
         def documents(role: Literal["customer_service", "commercial_manager", "operations"]):
             return [{"id": d["id"], "title": d["title"], "version": d["version"]}
@@ -317,7 +288,8 @@ def create_app(kind: str, db_path: str | None = None) -> FastAPI:
         async def portal_case(payload: CaseInput, user: dict = Depends(current_user)):
             async with httpx.AsyncClient(timeout=4.0) as client:
                 try:
-                    resp = await client.post(upstream("crm") + "/v1/cases", json=payload.model_dump())
+                    resp = await client.post(upstream("crm") + "/v1/cases", json=payload.model_dump(),
+                                             headers=await service_token.headers())
                 except httpx.HTTPError:
                     raise HTTPException(503, "CRM temporarily unavailable")
                 if resp.status_code >= 400:

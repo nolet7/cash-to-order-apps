@@ -34,7 +34,7 @@ Then open **http://localhost:8080** and sign in with a demo account (below).
 | ERP (sales, customers, products, invoices) | http://localhost:8101 | Real ERP app. Sign in with Keycloak (see below). API docs at /docs |
 | Warehouse (WMS: stock, picking, dispatch) | http://localhost:8102 | Real WMS app. Sign in with Keycloak. API docs at /docs |
 | Transportation (TMS: carriers, shipments, exceptions, proof of delivery) | http://localhost:8103 | Real TMS app. Sign in with Keycloak. API docs at /docs |
-| CRM simulator | http://localhost:8104/docs | Customer accounts and service cases |
+| CRM (customers, support cases with SLA, compensation approval) | http://localhost:8104 | Real CRM app. Sign in with Keycloak. API docs at /docs |
 | Knowledge/SharePoint simulator | http://localhost:8105/docs | Searchable policies with role filters |
 | Analytics/Databricks simulator | http://localhost:8106/docs | Deterministic delivery-risk scoring |
 | EDI simulator | http://localhost:8107/docs | Purchase order, ASN and invoice messages |

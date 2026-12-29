@@ -7,17 +7,6 @@ def client(kind, tmp_path):
     return TestClient(create_app(kind, str(tmp_path / (kind + ".db"))))
 
 
-def test_crm_cases(tmp_path):
-    with client("crm", tmp_path) as c:
-        r = c.post("/v1/cases", json={"customer_id": "CUST-2005",
-                                      "order_id": "ORD-10245",
-                                      "subject": "Delivery follow-up", "priority": "high"})
-        assert r.status_code == 201
-        case_id = r.json()["id"]
-        assert c.patch("/v1/cases/" + case_id, json={"status": "resolved"}).status_code == 200
-        assert len(c.get("/v1/cases").json()) == 2
-
-
 def test_knowledge_role_filters(tmp_path):
     with client("knowledge", tmp_path) as c:
         r = c.post("/v1/search", json={"query": "refund approval", "role": "customer_service"})
@@ -48,6 +37,6 @@ def test_edi_round_trip(tmp_path):
 
 
 def test_health(tmp_path):
-    for kind in ("crm", "knowledge", "analytics", "edi", "portal"):
+    for kind in ("knowledge", "analytics", "edi", "portal"):
         with client(kind, tmp_path) as c:
             assert c.get("/healthz").json()["app"] == kind

@@ -15,6 +15,8 @@ from c2o_common.spa import mount_spa
 from erp.api import router as sales_router
 from c2o_common.messaging import EventConsumer, KafkaEventPublisher, OutboxRelay
 from erp.compat import router as compat_router
+from erp.credit_api import router as credit_router
+from erp.credit_events import credit_note_handler
 from erp.events import fulfilment_handler
 from erp.migrations import run_migrations
 from erp.seed import seed_universe
@@ -49,9 +51,12 @@ def create_app(
             relay = OutboxRelay(app.state.session_factory, publisher, topic=settings.outbox_topic)
             consumer = EventConsumer(settings.kafka_bootstrap, group_id="erp-fulfilment", topics=[settings.wms_events_topic],
                                      handler=fulfilment_handler(app.state.session_factory), dead_letter=publisher)
+            credit_consumer = EventConsumer(settings.kafka_bootstrap, group_id="erp-credit-notes", topics=[settings.crm_events_topic],
+                                            handler=credit_note_handler(app.state.session_factory), dead_letter=publisher)
             await relay.start()
             await consumer.start()
-            background = [consumer, relay, publisher]
+            await credit_consumer.start()
+            background = [credit_consumer, consumer, relay, publisher]
         app.state.background = background
         yield
         for component in background:
@@ -75,6 +80,7 @@ def create_app(
 
     app.include_router(health_router(database_ping, dependency="database"))
     app.include_router(sales_router)
+    app.include_router(credit_router)
     app.include_router(compat_router)
     # Registered last so API routes always win over the client-side fallback.
     mount_spa(app, Path(__file__).resolve().parents[1] / "static")

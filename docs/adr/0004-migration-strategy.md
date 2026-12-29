@@ -43,3 +43,12 @@ The live stack must run at every commit, and the legacy services are consumed by
 - The TMS publishes shipment facts to `lsk.tms.events` (in transit, delayed, delivered with on-time flag).
 - The portal's service identity now carries the TMS audience and the transportation planner role, so it can read and update shipments.
 - Other simulators (CRM, knowledge, analytics, EDI) are still legacy.
+
+## Cutover record: CRM (phase 5)
+
+- The new CRM (`services/crm`, PostgreSQL database `crm`, role `crm_app`) replaces the legacy simulator on port 8104. The legacy CRM branch and its test are removed from `backend/`.
+- Contract gate: `services/crm/tests/test_compat_contract.py` replays `contracts/legacy/crm_*.json` (customer list and detail, case list, legacy case creation). Keys, types and golden values match, including the golden customer name `Gulf Coast Foods (Fictional)`, which the ERP now uses too.
+- The CRM publishes case and compensation facts to `lsk.crm.events`.
+- The ERP consumes `compensation.approved` from `lsk.crm.events` and posts one credit note per compensation request (`erp-credit-notes` consumer). It publishes `compensation.executed` to `lsk.erp.events`, and the CRM consumes that to close the request.
+- The portal's service identity carries the CRM audience and the customer service role.
+- Other simulators (knowledge, analytics, EDI) are still legacy.

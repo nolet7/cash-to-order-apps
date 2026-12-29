@@ -284,3 +284,49 @@ Scope delivered: a real transport application on PostgreSQL. It creates a shipme
 
 1. CRM slice (phase 5): customers, service cases, and the compensation approval flow that ends in an ERP credit note.
 2. Then knowledge (RAG), EDI, and analytics (trained models), in that order.
+
+## Phase 5 slice: CRM with UI, cutover on port 8104, ERP credit notes
+
+Scope delivered: a real CRM on PostgreSQL with customer accounts and contacts, a customer 360 view, support cases with SLA by priority (4, 24 or 72 hours), a case timeline, escalation, notes, resolution with a required resolution text, customer satisfaction after resolution, interactions, and compensation requests. Compensation is never automatic: a customer service representative requests it, a commercial manager who is not the requester approves or rejects it, and the ERP posts a credit note on approval. The credit note is reported back, and the CRM marks the request executed. The CRM has its own UI with Keycloak sign-in.
+
+### Commands run and results (exact)
+
+- `docker compose -f compose.test.yml run --build --rm crm-tests`: **24 passed**, exit **0**. Covers migrations up and down, the legacy contract replay (golden customer, customer list, case list, legacy case creation), SLA by priority, reopen refused, resolution required, satisfaction only after resolution, escalation, compensation request and approval, segregation of duties, idempotent requests, one pending request per case, the $10,000 cap, the ERP credit-note handler (executed once, redelivery safe, amount mismatch refused), roles, tenant isolation, pagination and sort whitelisting, dashboard consistency, and the customer 360 view.
+- `docker compose -f compose.test.yml run --build --rm erp-tests`: **51 passed** (51 collected), exit **0**. This includes the 5 new credit-note tests: one credit note per compensation request with one outbox event, refusal for an order with no invoice, refusal above the invoice amount, other CRM events ignored, and the finance list endpoint. The log also contains an earlier "27 passed" summary line that I did not trace to a test source. Collection shows 51, so the count stands.
+- `backend` portal suite: **16 passed** in a `python:3.12-slim` container (17 before; the legacy CRM test was removed with its branch).
+- `npm run build -w @lsk/crm-ui`: exit **0** (typecheck and Vite build).
+- Live (compose stack): ERP, CRM and portal rebuilt and healthy. Migrations applied. The `crm` role and database were created on the running Postgres.
+- Live Keycloak (admin API, realm not re-imported): client `lsk-crm-ui` created, `crm-audience` mapper added to `lsk-dev-cli` and `lsk-portal-bff`, user `chris.service` created with the customer service role, and the portal service account granted the same role.
+- Live end to end (`chris.service` and `mia.manager` through the API): customer list 200 (12 customers); case `CASE-7102` created 201; compensation `COMP-9101` requested 201; the same Idempotency-Key replayed without a second request; the requester's approval refused by the role guard 403; manager approval 200; ERP credit note `CN-5001` for 125.00 posted; the request then showed `executed` with credit note `CN-5001`. Both outboxes had 0 unpublished rows afterwards.
+- Not run: a browser pass through the CRM UI. The app builds and serves its page (title `LSK CRM`), but I did not sign in through the browser.
+
+### Bugs found and fixed in this slice
+
+- Compensation seed attached requests to resolved cases because the case counter was advanced before the check. Fixed: the two seeded requests now sit on two open cases by construction.
+- The ERP's `models.py` used `CheckConstraint` and `UniqueConstraint` without importing them. Caught at import and fixed.
+- A new user created through the Keycloak admin API silently lost its `tenant_id` attribute, because the realm's user profile does not allow unmanaged attributes. The realm import bypasses that check, which is why the seeded users keep theirs. Fixed live by enabling the policy briefly, writing the attribute, and restoring the policy. The token now carries `tenant_id`. The realm file also carries the attribute, so a fresh import is correct.
+- The portal's `SERVICE_URLS` table had duplicate keys for `wms` and `tms` that silently overrode the real ports. Removed; the environment variables were already overriding them in compose.
+- The portal's case POST to the CRM did not send the service token. Fixed.
+- The web app's typecheck found an unused import and a stray export. Fixed before the build.
+
+### Decisions recorded in this slice
+
+- Compensation has three gates: a customer service representative requests, a commercial manager approves or rejects, and the ERP posts only after approval. Requesters cannot approve their own request (checked in the service, not just by role).
+- The ERP posts a credit note once per compensation request, enforced by a unique constraint, so a redelivered approval event cannot credit the customer twice.
+- Requests above $10,000 are refused by the CRM and need a finance review outside this service.
+- SLA is due at opened time plus 4, 24 or 72 hours by priority. A case that is resolved after its due time counts as a breach.
+- Escalation raises the case to high priority and records it on the timeline.
+
+### Known gaps (not done)
+
+- Credit notes do not change the invoice balance. The ERP records the credit note, but invoice open balance and AR aging still ignore it. Netting belongs with the ERP's AR work.
+- No approval limits by manager level. Any commercial manager who is not the requester can approve up to the cap.
+- The CRM has no outbound email or chat channel integration. Interactions are logged by hand.
+- Live seed data: `CASE-7102` and `COMP-9101`/`CN-5001` were created during the live run. Reset the `crm` and `erp` data before handoff if a clean seed is wanted.
+- Browser pass through the CRM UI not run.
+
+### Next actions
+
+1. Knowledge (phase 6): document storage, pgvector-backed retrieval with role-filtered results, and the RAG endpoint used by the portal.
+2. EDI (phase 7): X12 850, 855, 856, 810, 846 and 997 subset, duplicate detection, and dead-letter replay.
+3. Analytics (phase 8): five trained models on the generated history, with leakage-safe splits and real metrics.

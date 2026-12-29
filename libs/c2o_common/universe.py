@@ -71,8 +71,8 @@ class InvoiceRecord:
 
 
 GOLDEN_CUSTOMERS = (
-    CustomerRecord("CUST-2005", "Gulf Coast Foods", "priority", "priority", "Southeast", Decimal("250000.00"), 30),
-    CustomerRecord("CUST-2006", "Example Market Group", "standard", "standard", "Northeast", Decimal("120000.00"), 45),
+    CustomerRecord("CUST-2005", "Gulf Coast Foods (Fictional)", "priority", "priority", "Southeast", Decimal("250000.00"), 30),
+    CustomerRecord("CUST-2006", "Example Market Group (Fictional)", "standard", "standard", "Northeast", Decimal("120000.00"), 45),
 )
 
 GOLDEN_PRODUCTS = (

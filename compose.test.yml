@@ -123,3 +123,27 @@ services:
     depends_on:
       tms-db:
         condition: service_healthy
+
+  crm-db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: crm
+      POSTGRES_PASSWORD: crm-test-only
+      POSTGRES_DB: crm_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crm -d crm_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  crm-tests:
+    build:
+      context: .
+      dockerfile: services/crm/Dockerfile.test
+    environment:
+      DATABASE_URL: postgresql+asyncpg://crm:crm-test-only@crm-db:5432/crm_test
+    depends_on:
+      crm-db:
+        condition: service_healthy

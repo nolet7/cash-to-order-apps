@@ -6,7 +6,7 @@ the event payload contract; change them only with a schema_version bump (see ADR
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Date, DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint, func
+from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from c2o_common.persistence import Base
@@ -89,3 +89,28 @@ class Invoice(Base):
     status: Mapped[str] = mapped_column(String(20))
     issued_on: Mapped[date] = mapped_column(Date)
     due_date: Mapped[date] = mapped_column(Date)
+
+
+class CreditNote(Base):
+    """A credit against an invoice, posted when a compensation request is approved in the CRM.
+
+    One credit note per compensation request (unique per tenant), so a redelivered approval event
+    cannot credit the customer twice.
+    """
+
+    __tablename__ = "credit_notes"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "compensation_request_id", name="uq_credit_note_compensation"),
+        CheckConstraint("amount > 0", name="ck_credit_note_amount_positive"),
+    )
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), index=True)
+    invoice_id: Mapped[str] = mapped_column(String(40), ForeignKey("invoices.id"))
+    order_id: Mapped[str] = mapped_column(String(40), ForeignKey("sales_orders.id"))
+    customer_id: Mapped[str] = mapped_column(String(64), ForeignKey("customers.id"))
+    compensation_request_id: Mapped[str] = mapped_column(String(40))
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    reason: Mapped[str] = mapped_column(String(500))
+    posted_by: Mapped[str] = mapped_column(String(120))
+    posted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -20,7 +20,7 @@ CENT = Decimal("0.01")
 PRICE_PLACES = Decimal("0.0001")
 OPEN_STATUSES = ("draft", "confirmed", "processing")
 BILLABLE_STATUSES = ("confirmed", "processing", "fulfilled")
-SEQUENCES = {"sales_order_seq": "ORD", "invoice_seq": "INV"}
+SEQUENCES = {"sales_order_seq": "ORD", "invoice_seq": "INV", "credit_note_seq": "CN"}
 
 
 class DomainError(Exception):

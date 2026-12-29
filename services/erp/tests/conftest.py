@@ -24,7 +24,7 @@ KID = "erp-test-key"
 TEST_TENANT = "lsk-us"
 # Every table the ERP writes. Add new tables here, or tests will see each other's rows.
 TRUNCATE_SQL = (
-    "TRUNCATE invoices, sales_order_lines, sales_orders, customers, products, "
+    "TRUNCATE credit_notes, invoices, sales_order_lines, sales_orders, customers, products, "
     "outbox_events, processed_events RESTART IDENTITY CASCADE"
 )
 

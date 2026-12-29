@@ -11,3 +11,7 @@ CREATE DATABASE wms OWNER wms_app;
 -- TMS (phase 4)
 CREATE ROLE tms_app LOGIN PASSWORD 'tms-dev-only';
 CREATE DATABASE tms OWNER tms_app;
+
+-- CRM (phase 5)
+CREATE ROLE crm_app LOGIN PASSWORD 'crm-dev-only';
+CREATE DATABASE crm OWNER crm_app;

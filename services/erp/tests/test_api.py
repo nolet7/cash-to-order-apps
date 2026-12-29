@@ -36,7 +36,7 @@ async def test_create_order_with_lines_computes_decimal_totals(client, token_for
     assert body["total_amount"] == "15000.00"
     assert body["lines"][0]["line_total"] == "15000.00"
     assert body["lines"][0]["description"] == "Industrial sugar"
-    assert body["customer_name"] == "Gulf Coast Foods"
+    assert body["customer_name"] == "Gulf Coast Foods (Fictional)"
 
 
 async def test_list_price_is_used_when_no_unit_price_given(client, token_for, new_key):
@@ -166,7 +166,7 @@ async def test_list_is_paginated_filtered_sorted_and_searchable(client, token_fo
 
     search = (await client.get("/v2/sales-orders?q=Gulf%20Coast&page_size=100", headers=_auth(token))).json()
     assert any(item["id"] == "ORD-10245" for item in search["items"])
-    assert search["items"] and all(item["customer_name"] == "Gulf Coast Foods" for item in search["items"])
+    assert search["items"] and all(item["customer_name"] == "Gulf Coast Foods (Fictional)" for item in search["items"])
 
 
 async def test_sort_outside_whitelist_is_rejected(client, token_for):
