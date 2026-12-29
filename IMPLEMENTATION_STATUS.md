@@ -1,6 +1,6 @@
 # Implementation status
 
-Branch: `feature/enterprise-applications` (local, tracking not yet set). Remote `origin` is reachable.
+Branch: `feature/enterprise-applications`, pushed to `origin` (tracking set). No pull request opened: the mandate asks for one only when the implementation is ready for review.
 
 Only commands that were actually run appear below. Anything not run is marked **not run**.
 
@@ -14,7 +14,7 @@ Only commands that were actually run appear below. Anything not run is marked **
 |---|---|
 | `7a0dcf9` | Legacy restructure: `backend/`, `frontend/`, demo sign-in, compose and CI updates |
 | `a2fd80a` | Tracker files and ADRs 0001–0005 |
-| *(pending)* | Phase 1 shared library, ERP skeleton, test harness, `.gitattributes`, `.dockerignore` |
+| `1fffe18` | Phase 1 shared library, ERP skeleton, test harness, `.gitattributes`, `.dockerignore` |
 
 ## Environment probes (Phase 0)
 
