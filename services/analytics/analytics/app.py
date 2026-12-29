@@ -18,6 +18,8 @@ from c2o_common.local_auth import load_or_create_signing_key
 from c2o_common.observability import install_observability
 from c2o_common.security import JwtVerifier, static_key_resolver
 from c2o_common.spa import mount_spa
+from c2o_common.audit import audit_router, install_request_controls
+from c2o_common.credentials import credentials_router
 from c2o_common.webhooks import dispatch_loop, webhook_router
 
 DEMO_ACCOUNTS = (
@@ -78,6 +80,9 @@ def create_app(settings: Settings | None = None, *, verifier: JwtVerifier | None
         async with request.app.state.session_factory() as session:
             yield session
 
+    install_request_controls(app)
+    app.include_router(credentials_router(get_session=get_session, admin_roles=("enterprise_administrator",)))
+    app.include_router(audit_router(get_session=get_session, roles=("enterprise_administrator",)))
     app.include_router(health_router(database_ping, dependency="database"))
     app.include_router(auth_router(get_session=get_session, signing_key_of=lambda r: r.app.state.signing_key,
                                    issuer=settings.jwt_issuer, audience=settings.jwt_audience, ttl_seconds=settings.token_ttl_seconds))

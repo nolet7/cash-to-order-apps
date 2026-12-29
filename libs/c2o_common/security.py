@@ -3,7 +3,7 @@
 Tenant and roles come only from validated token claims, never from request parameters.
 """
 import logging
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -14,6 +14,8 @@ from c2o_common.observability import AUTH_FAILURES
 
 logger = logging.getLogger(__name__)
 KeyResolver = Callable[[str | None], Any]
+TOKEN_PREFIX = "lsk_"
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
 class TokenError(Exception):
@@ -26,6 +28,7 @@ class Principal:
     tenant_id: str
     roles: frozenset[str]
     username: str | None = None
+    read_only: bool = False
 
     def has_any_role(self, roles: Iterable[str]) -> bool:
         return not self.roles.isdisjoint(roles)
@@ -103,26 +106,46 @@ class JwtVerifier:
         )
 
 
-def require_roles(*roles: str) -> Callable[[Request], Principal]:
-    """FastAPI dependency: a valid bearer token holding at least one of ``roles``."""
+def require_roles(*roles: str) -> Callable[[Request], Awaitable[Principal]]:
+    """FastAPI dependency: a valid bearer token (user JWT or scoped API credential) holding at least one of ``roles``.
+
+    A read-only credential is refused on every method that changes state.
+    """
     allowed = frozenset(roles)
 
-    def dependency(request: Request) -> Principal:
+    async def dependency(request: Request) -> Principal:
         scheme, _, token = request.headers.get("authorization", "").partition(" ")
         challenge = {"WWW-Authenticate": "Bearer"}
         if scheme.lower() != "bearer" or not token:
             AUTH_FAILURES.labels("erp", "missing_token").inc()
             raise HTTPException(401, "Bearer token required", headers=challenge)
-        verifier: JwtVerifier = request.app.state.verifier
-        try:
-            principal = verifier.verify(token)
-        except TokenError as exc:
-            logger.warning("token rejected", extra={"reason": str(exc)})
-            AUTH_FAILURES.labels("erp", "invalid_token").inc()
-            raise HTTPException(401, "Invalid token", headers=challenge) from exc
+        if token.startswith(TOKEN_PREFIX):
+            principal = await _credential_principal(request, token)
+        else:
+            verifier: JwtVerifier = request.app.state.verifier
+            try:
+                principal = verifier.verify(token)
+            except TokenError as exc:
+                logger.warning("token rejected", extra={"reason": str(exc)})
+                AUTH_FAILURES.labels("erp", "invalid_token").inc()
+                raise HTTPException(401, "Invalid token", headers=challenge) from exc
+        if principal.read_only and request.method not in SAFE_METHODS:
+            AUTH_FAILURES.labels("erp", "read_only_credential").inc()
+            raise HTTPException(403, {"code": "read_only_credential", "message": "This credential is read-only"})
         if allowed and not principal.has_any_role(allowed):
             AUTH_FAILURES.labels("erp", "forbidden_role").inc()
             raise HTTPException(403, "Insufficient role")
         return principal
 
     return dependency
+
+
+async def _credential_principal(request: Request, token: str) -> Principal:
+    from c2o_common.credentials import authenticate
+
+    async with request.app.state.session_factory() as session, session.begin():
+        principal = await authenticate(session, token)
+    if principal is None:
+        AUTH_FAILURES.labels("erp", "invalid_token").inc()
+        raise HTTPException(401, "Invalid token", headers={"WWW-Authenticate": "Bearer"})
+    return principal
