@@ -1,0 +1,41 @@
+# AWS overlay shared by all seven applications. Values that must be real (certificate ARN, ECR repository, VPC CIDR,
+# hostnames) are filled by scripts/aws/render-values.sh from Terraform outputs. Placeholders here are obvious on purpose.
+image:
+  repository: "ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/lsk/APPLICATION"
+  pullPolicy: IfNotPresent
+
+ingress:
+  enabled: true
+  className: alb
+  tls: true
+  annotations:
+    # One shared Application Load Balancer for all seven hosts (host-based routing), so no per-application load balancer.
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/group.name: lsk-development
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+    alb.ingress.kubernetes.io/certificate-arn: "CERTIFICATE_ARN"
+    alb.ingress.kubernetes.io/healthcheck-path: /healthz
+    alb.ingress.kubernetes.io/load-balancer-attributes: routing.http.drop_invalid_header_fields.enabled=true
+
+networkPolicy:
+  enabled: true
+  # The ALB routes to pod IPs inside the VPC; these are the public subnet CIDRs that hold the load balancer.
+  ingressCidrs: ["10.42.0.0/24", "10.42.1.0/24"]
+  databaseCidrs: ["10.42.10.0/24", "10.42.11.0/24"]
+  databasePort: 5432
+
+secrets:
+  externalSecret:
+    enabled: true
+    secretStoreName: "aws-secrets-manager"
+    remoteKey: "lsk-development/APPLICATION/runtime"
+
+persistence:
+  enabled: true
+  size: 5Gi
+  storageClass: gp3
+
+config:
+  seedProfile: "light"

@@ -1,0 +1,5 @@
+application:
+  name: knowledge
+  port: 8105
+  hostname: knowledge.rtellus-maint.com
+  namespace: lsk-knowledge

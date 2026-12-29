@@ -1,0 +1,5 @@
+application:
+  name: wms
+  port: 8102
+  hostname: wms.rtellus-maint.com
+  namespace: lsk-wms

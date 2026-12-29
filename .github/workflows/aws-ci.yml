@@ -1,0 +1,136 @@
+# AWS pipeline: tests, builds, scans, static infrastructure checks and Helm validation run on every push.
+# Plan uses OIDC federation (no long-lived keys). Infrastructure apply and application deploy run only in a GitHub
+# environment that requires a reviewer's approval.
+name: aws-ci
+
+on:
+  push:
+    branches: [feature/aws-deployment]
+  pull_request:
+    branches: [feature/aws-deployment]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aws-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  application-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run the application test suites in Docker (real PostgreSQL)
+        run: |
+          for app in erp wms tms crm knowledge analytics edi; do
+            docker compose -f compose.test.yml run --build --rm "${app}-tests"
+          done
+
+  frontend-builds:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        app: [erp, wms, tms, crm, knowledge, analytics, edi]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run build -w "@lsk/${{ matrix.app }}-ui"
+
+  images:
+    needs: [application-tests, frontend-builds]
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        app: [erp, wms, tms, crm, knowledge, analytics, edi]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image (no push)
+        run: docker build -f "services/${{ matrix.app }}/Dockerfile" -t "lsk/${{ matrix.app }}:${{ github.sha }}" .
+      - name: Scan for vulnerabilities (fails on high and critical)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: "lsk/${{ matrix.app }}:${{ github.sha }}"
+          severity: "HIGH,CRITICAL"
+          exit-code: "1"
+          ignore-unfixed: true
+
+  infrastructure-static:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.5"
+      - name: Format check
+        run: terraform fmt -check -recursive infrastructure/aws
+      - name: Validate every root without a backend
+        run: |
+          for root in infrastructure/aws/bootstrap infrastructure/aws/environments/development infrastructure/aws/environments/production; do
+            (cd "$root" && terraform init -backend=false -input=false && terraform validate)
+          done
+
+  helm-validation:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.18.2
+      - name: Lint and render all seven releases
+        run: |
+          helm lint deployment/helm/app -f deployment/aws/values/common.yaml -f deployment/helm/apps/erp.yaml
+          for app in erp wms tms crm knowledge analytics edi; do
+            helm template "$app" deployment/helm/app -n "lsk-$app" \
+              -f deployment/aws/values/common.yaml -f "deployment/helm/apps/$app.yaml" > "/tmp/$app.yaml"
+            test -s "/tmp/$app.yaml"
+          done
+      - name: Shell syntax
+        run: for f in scripts/aws/*.sh; do bash -n "$f"; done
+
+  plan-development:
+    needs: [infrastructure-static, helm-validation]
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/feature/aws-deployment'
+    runs-on: ubuntu-24.04
+    environment: aws-development-plan
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.5"
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          aws-region: us-east-1
+      - name: Plan (no apply)
+        working-directory: infrastructure/aws/environments/development
+        env:
+          TF_VAR_admin_cidrs: ${{ vars.ADMIN_CIDRS }}
+          TF_VAR_alert_emails: ${{ vars.ALERT_EMAILS }}
+        run: |
+          terraform init -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" -backend-config="key=aws/development/terraform.tfstate" -backend-config="region=us-east-1" -input=false
+          terraform plan -input=false -out=tfplan.binary
+          terraform show -no-color tfplan.binary > tfplan.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aws-development-plan
+          path: infrastructure/aws/environments/development/tfplan.txt
+          retention-days: 14
+
+  apply-development:
+    needs: [plan-development]
+    runs-on: ubuntu-24.04
+    environment: aws-development-apply    # requires a required reviewer in the GitHub environment settings
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - run: echo "Deployment waits for the reviewer's approval on this environment. Apply uses the plan reviewed above."

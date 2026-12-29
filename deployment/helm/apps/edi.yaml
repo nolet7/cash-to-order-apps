@@ -1,0 +1,5 @@
+application:
+  name: edi
+  port: 8107
+  hostname: edi.rtellus-maint.com
+  namespace: lsk-edi
