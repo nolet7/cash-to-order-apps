@@ -11,6 +11,8 @@ import { CustomersPage } from "./pages/Customers";
 import { CustomerDetailPage } from "./pages/CustomerDetail";
 import { ProductsPage } from "./pages/Products";
 import { InvoicesPage } from "./pages/Invoices";
+import { FinancePage } from "./pages/Finance";
+import { ProcurementPage } from "./pages/Procurement";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 15_000 } },
@@ -21,6 +23,8 @@ function Layout() {
     { to: "/", label: "Dashboard", icon: LayoutDashboard, visible: hasAnyRole(READ_ROLES) },
     { to: "/orders", label: "Sales orders", icon: FileText, visible: hasAnyRole(READ_ROLES) },
     { to: "/orders/new", label: "New order", icon: PlusCircle, visible: hasAnyRole(SALES_ROLES) },
+    { to: "/finance", label: "Finance", icon: ReceiptText, visible: hasAnyRole(READ_ROLES) },
+    { to: "/procurement", label: "Procurement", icon: Building2, visible: hasAnyRole(READ_ROLES) },
     { to: "/customers", label: "Customers", icon: Building2, visible: hasAnyRole(READ_ROLES) },
     { to: "/products", label: "Products", icon: Package, visible: hasAnyRole(READ_ROLES) },
     { to: "/invoices", label: "Invoices", icon: ReceiptText, visible: hasAnyRole(FINANCE_ROLES) },
@@ -53,6 +57,9 @@ const router = createBrowserRouter([
       { path: "customers/:customerId", element: <CustomerDetailPage /> },
       { path: "products", element: <ProductsPage /> },
       { path: "invoices", element: <InvoicesPage /> },
+      { path: "finance", element: <FinancePage /> },
+      { path: "procurement", element: <ProcurementPage /> },
+      { path: "procurement/:purchaseOrderId", element: <ProcurementPage /> },
       { path: "*", element: <Navigate to="/" replace /> },
     ],
   },

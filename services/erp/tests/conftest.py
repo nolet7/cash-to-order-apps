@@ -26,7 +26,7 @@ KID = "erp-test-key"
 TEST_TENANT = "lsk-us"
 # Every table the ERP writes. Add new tables here, or tests will see each other's rows.
 TRUNCATE_SQL = (
-    "TRUNCATE webhook_deliveries, webhook_subscriptions, app_users, credit_notes, invoices, sales_order_lines, sales_orders, customers, products, "
+    "TRUNCATE goods_receipt_lines, goods_receipts, supplier_invoices, purchase_order_lines, purchase_orders, requisition_lines, requisitions, suppliers, refund_requests, payments, webhook_deliveries, webhook_subscriptions, app_users, credit_notes, invoices, sales_order_lines, sales_orders, customers, products, "
     "outbox_events, processed_events RESTART IDENTITY CASCADE"
 )
 
