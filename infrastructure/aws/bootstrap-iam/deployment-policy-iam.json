@@ -1,0 +1,143 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadRolesAndInstanceProfiles",
+      "Effect": "Allow",
+      "Action": ["iam:GetRole", "iam:GetRolePolicy", "iam:ListRolePolicies", "iam:ListAttachedRolePolicies", "iam:ListInstanceProfiles", "iam:GetInstanceProfile"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "CreatePodAndPlatformRolesOnlyWithBoundary",
+      "Effect": "Allow",
+      "Action": ["iam:CreateRole", "iam:TagRole"],
+      "Resource": [
+        "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-*-pod",
+        "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-aws-lb-controller",
+        "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-external-secrets",
+        "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-ebs-csi"
+      ],
+      "Condition": {
+        "StringEquals": { "iam:PermissionsBoundary": "arn:aws:iam::__ACCOUNT_ID__:policy/lsk-development-role-boundary" }
+      }
+    },
+    {
+      "Sid": "CreateEksServiceRolesWithoutBoundary",
+      "Effect": "Allow",
+      "Action": ["iam:CreateRole", "iam:TagRole"],
+      "Resource": [
+        "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-eks-cluster",
+        "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-eks-nodes"
+      ]
+    },
+    {
+      "Sid": "ManageProjectRoleInlinePoliciesAndDelete",
+      "Effect": "Allow",
+      "Action": ["iam:DeleteRole", "iam:UpdateRole", "iam:PutRolePolicy", "iam:DeleteRolePolicy", "iam:UntagRole"],
+      "Resource": "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-*"
+    },
+    {
+      "Sid": "AttachOnlyApprovedManagedPolicies",
+      "Effect": "Allow",
+      "Action": ["iam:AttachRolePolicy", "iam:DetachRolePolicy"],
+      "Resource": "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-*",
+      "Condition": {
+        "ArnEquals": {
+          "iam:PolicyARN": [
+            "arn:aws:iam::aws:policy/AmazonEKSClusterPolicy",
+            "arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy",
+            "arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy",
+            "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly",
+            "arn:aws:iam::aws:policy/service-role/AmazonEBSCSIDriverPolicy"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "PassProjectRolesToAwsServices",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": [
+        "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-*-pod",
+        "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-aws-lb-controller",
+        "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-external-secrets",
+        "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-ebs-csi",
+        "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-eks-cluster",
+        "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-eks-nodes"
+      ],
+      "Condition": {
+        "StringEquals": { "iam:PassedToService": ["eks.amazonaws.com", "ec2.amazonaws.com", "pods.eks.amazonaws.com"] }
+      }
+    },
+    {
+      "Sid": "ServiceLinkedRolesForTheServicesUsed",
+      "Effect": "Allow",
+      "Action": "iam:CreateServiceLinkedRole",
+      "Resource": "arn:aws:iam::__ACCOUNT_ID__:role/aws-service-role/*",
+      "Condition": {
+        "StringEquals": {
+          "iam:AWSServiceName": [
+            "eks.amazonaws.com",
+            "eks-nodegroup.amazonaws.com",
+            "elasticloadbalancing.amazonaws.com",
+            "autoscaling.amazonaws.com",
+            "rds.amazonaws.com"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "NoBoundaryOrTrustChangesOnProjectRoles",
+      "Effect": "Deny",
+      "Action": [
+        "iam:PutRolePermissionsBoundary",
+        "iam:DeleteRolePermissionsBoundary",
+        "iam:UpdateAssumeRolePolicy"
+      ],
+      "Resource": "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-*"
+    },
+    {
+      "Sid": "NoInlinePoliciesOnEksServiceRoles",
+      "Effect": "Deny",
+      "Action": ["iam:PutRolePolicy", "iam:AttachRolePolicy"],
+      "Resource": [
+        "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-eks-cluster",
+        "arn:aws:iam::__ACCOUNT_ID__:role/lsk-development-eks-nodes"
+      ],
+      "Condition": {
+        "ArnNotEquals": {
+          "iam:PolicyARN": [
+            "arn:aws:iam::aws:policy/AmazonEKSClusterPolicy",
+            "arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy",
+            "arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy",
+            "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "HardStopsOutsideTheProject",
+      "Effect": "Deny",
+      "Action": [
+        "organizations:*",
+        "account:*",
+        "billing:*",
+        "aws-portal:*",
+        "iam:CreateUser",
+        "iam:CreateAccessKey",
+        "iam:CreateLoginProfile",
+        "iam:UpdateLoginProfile",
+        "iam:CreateGroup",
+        "iam:AddUserToGroup",
+        "iam:AttachUserPolicy",
+        "iam:PutUserPolicy",
+        "iam:CreateVirtualMFADevice",
+        "iam:CreateOpenIDConnectProvider",
+        "iam:CreateSAMLProvider",
+        "iam:UpdateAccountPasswordPolicy",
+        "iam:DeleteAccountPasswordPolicy"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

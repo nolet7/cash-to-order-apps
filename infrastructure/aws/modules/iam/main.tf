@@ -23,6 +23,12 @@ variable "tags" {
   default = {}
 }
 
+# Caps every pod and platform role (see bootstrap-iam/role-boundary-policy.json). Null until the boundary policy exists.
+variable "permissions_boundary_arn" {
+  type    = string
+  default = null
+}
+
 data "aws_iam_policy_document" "pod_assume" {
   statement {
     actions = ["sts:AssumeRole", "sts:TagSession"]
@@ -34,10 +40,11 @@ data "aws_iam_policy_document" "pod_assume" {
 }
 
 resource "aws_iam_role" "app" {
-  for_each           = var.applications
-  name               = "${var.name}-${each.key}-pod"
-  assume_role_policy = data.aws_iam_policy_document.pod_assume.json
-  tags               = var.tags
+  for_each             = var.applications
+  name                 = "${var.name}-${each.key}-pod"
+  assume_role_policy   = data.aws_iam_policy_document.pod_assume.json
+  permissions_boundary = var.permissions_boundary_arn
+  tags                 = var.tags
 }
 
 variable "storage_applications" {
@@ -100,9 +107,10 @@ locals {
 }
 
 resource "aws_iam_role" "lb_controller" {
-  name               = "${var.name}-aws-lb-controller"
-  assume_role_policy = data.aws_iam_policy_document.pod_assume.json
-  tags               = var.tags
+  name                 = "${var.name}-aws-lb-controller"
+  assume_role_policy   = data.aws_iam_policy_document.pod_assume.json
+  permissions_boundary = var.permissions_boundary_arn
+  tags                 = var.tags
 }
 
 # Scoped to resources this cluster created (tag elbv2.k8s.aws/cluster). Features this project does not use (WAF, Shield,
@@ -160,9 +168,10 @@ resource "aws_eks_pod_identity_association" "lb_controller" {
 }
 
 resource "aws_iam_role" "external_secrets" {
-  name               = "${var.name}-external-secrets"
-  assume_role_policy = data.aws_iam_policy_document.pod_assume.json
-  tags               = var.tags
+  name                 = "${var.name}-external-secrets"
+  assume_role_policy   = data.aws_iam_policy_document.pod_assume.json
+  permissions_boundary = var.permissions_boundary_arn
+  tags                 = var.tags
 }
 
 # Reads only this project's runtime secrets (lsk-development/...), never other secrets in the account.
@@ -189,9 +198,10 @@ resource "aws_eks_pod_identity_association" "external_secrets" {
 }
 
 resource "aws_iam_role" "ebs_csi" {
-  name               = "${var.name}-ebs-csi"
-  assume_role_policy = data.aws_iam_policy_document.pod_assume.json
-  tags               = var.tags
+  name                 = "${var.name}-ebs-csi"
+  assume_role_policy   = data.aws_iam_policy_document.pod_assume.json
+  permissions_boundary = var.permissions_boundary_arn
+  tags                 = var.tags
 }
 
 resource "aws_iam_role_policy_attachment" "ebs_csi" {
