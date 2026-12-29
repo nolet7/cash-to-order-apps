@@ -109,10 +109,23 @@ Notes on the run:
   that document (the sample now uses a customer service representative, which returns 200), and an Analytics forecast for
   a SKU with no history (the sample now uses `SKU-001`, which returns 200).
 
-Not run in this pass (must be run on the final commit before any tag):
-- Restart persistence (restart every application and compare recorded totals).
-- Independent operation (start each application alone with its own database).
-- The full seed profile (not built; see LIMITATIONS).
+Restart persistence (run in this pass, before the documentation commit):
+- Recorded 23 totals through the live APIs (ERP sales orders, customers, invoices, quotations, refunds, backorders; WMS bins,
+  receipts, transfers, replenishment tasks; TMS shipments, vehicles, drivers, exceptions; CRM cases, customers,
+  opportunities; Knowledge documents; Analytics datasets, models, jobs; EDI transactions, dashboard).
+- `docker compose restart` (all seven applications and databases), each back to readyz 200.
+- Totals after the restart: 0 differences from the totals before it.
+
+Independent operation (run in this pass):
+- `docker compose stop` stopped every service of the main compose project. Three containers from the test compose project
+  (`c2o-erp-test-analytics-db-1` and two others) were still running; they are test databases, not business services.
+- Each application was then started alone with its own database (`docker compose up -d <app> <app>-db`): readyz 200 for
+  ERP, WMS, TMS, CRM, Knowledge, Analytics and EDI in turn. Each run had two services running (the application and its
+  database).
+- All services were restored with `docker compose up -d`.
+
+Still open before any tag: the full seed profile (not built; see LIMITATIONS), and the three deviations waiting for a decision
+(MinIO, PySpark, MLflow).
 
 ## ERP finance and procurement (commit 65e91a4)
 
