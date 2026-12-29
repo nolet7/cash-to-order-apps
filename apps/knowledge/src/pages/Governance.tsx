@@ -41,9 +41,8 @@ function LibrariesPanel() {
   );
 }
 
-function ReviewPanel() {
+function ReviewPanel({ documentId, setDocumentId }: { documentId: string; setDocumentId: (value: string) => void }) {
   const client = useQueryClient();
-  const [documentId, setDocumentId] = useState("");
   const [successor, setSuccessor] = useState("");
   const [note, setNote] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const canCurate = hasAnyRole(CURATOR_ROLES);
@@ -103,9 +102,8 @@ function ReviewPanel() {
   );
 }
 
-function OriginalPanel() {
+function OriginalPanel({ documentId, setDocumentId }: { documentId: string; setDocumentId: (value: string) => void }) {
   const client = useQueryClient();
-  const [documentId, setDocumentId] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [note, setNote] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const canCurate = hasAnyRole(CURATOR_ROLES);
@@ -178,14 +176,15 @@ function ChangesPanel() {
 
 export function GovernancePage() {
   const canRead = hasAnyRole(SEARCH_ROLES);
+  const [documentId, setDocumentId] = useState("");
   return (
     <>
       <PageHeader title="Governance">Departmental libraries, approval and supersession, original PDF and DOCX files, permissions and freshness, and the change feed for synchronisation.</PageHeader>
       {!canRead && <Notice tone="error">Your account cannot read the library.</Notice>}
       <div className="grid gap-4">
         <LibrariesPanel />
-        <ReviewPanel />
-        <OriginalPanel />
+        <ReviewPanel documentId={documentId} setDocumentId={setDocumentId} />
+        <OriginalPanel documentId={documentId} setDocumentId={setDocumentId} />
         <ChangesPanel />
       </div>
     </>
