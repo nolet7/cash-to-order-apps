@@ -417,3 +417,31 @@ has been created.
   a shared rate limiter. Deviations pending approval: MinIO, PySpark, MLflow.
 - Cloud branches (`feature/aws-deployment`, `feature/gcp-deployment`) are not created; they start from the local tag.
 
+
+## AWS deployment branch (current: feature/aws-deployment)
+
+Status: implemented as code and validated statically. Nothing is provisioned, applied or deployed. Each step below that
+creates billable resources waits for the owner's explicit approval against a reviewed plan and cost estimate.
+
+Done and committed:
+- Terraform modules and development and production environments (networking, EKS, ECR, RDS PostgreSQL, S3, KMS, IAM with
+  Pod Identity, Secrets Manager, ACM, budgets, optional Route 53 Mode B). Validated; lock files committed.
+- One Helm chart for the seven releases, with per-application values and an AWS overlay. Lint and renders pass.
+- Scripts: preflight (bash and PowerShell), plan, approved apply, render values, Helm deploy, database bootstrap, smoke
+  test, rollback, backup, cluster add-ons, teardown. Bash syntax checked.
+- CI pipeline with OIDC and approval environments.
+- Documentation: CLOUD_ARCHITECTURE, CLOUD_DEPLOYMENT_GUIDE, CLOUD_COST_ESTIMATE, DNS_CONFIGURATION_GUIDE,
+  DNS_RECORDS_REQUIRED (Mode A, generated from a read-only lookup of the existing GoDaddy zone), CERTIFICATE_MANAGEMENT,
+  SECURITY, APPLICATION_ENDPOINTS, ROLLBACK_GUIDE, DISASTER_RECOVERY_GUIDE, TEARDOWN_GUIDE, docs/aws/RESTORE.md,
+  ADR 0001.
+
+Open before any deployment:
+- Owner approval of the plan and cost estimate for development, then for production-style.
+- Identify the kubectl context that points at a live GKE endpoint (`35.202.135.121`) and confirm it is unrelated.
+- Remove the `keycloak` and `kafka` services from `compose.test.yml`.
+- Create the GitHub OIDC roles (not yet in Terraform) and set the repository variables.
+- Re-verify cost estimates against the AWS Pricing Calculator.
+- Run container builds, Trivy, and kubeconform, which are not run yet.
+- The application S3 adapters and MinIO decision (carried from the local gate) are not built.
+- Check the CAA records at GoDaddy before certificate issuance.
+- Confirm the apex SPF record policy (`?all`) with the mail owner.

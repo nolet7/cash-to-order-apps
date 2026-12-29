@@ -111,3 +111,10 @@ npm run build
 ```
 
 CI runs both, then brings up the Compose stack and checks that the UI responds and `/api` rejects unauthenticated requests.
+
+## Cloud deployment
+
+The AWS deployment (`feature/aws-deployment`) targets EKS in us-east-1 under `rtellus-maint.com`. The design, the
+approval steps and the DNS records to create are in CLOUD_ARCHITECTURE.md, CLOUD_DEPLOYMENT_GUIDE.md and
+DNS_RECORDS_REQUIRED.md. Nothing is deployed yet. Infrastructure as code, the Helm chart and the scripts are validated
+statically; see TEST_REPORT.md for what was and was not run. Local docker-compose is unchanged.

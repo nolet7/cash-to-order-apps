@@ -149,3 +149,34 @@ after values (not built). The sixteen scenarios: fourteen present (seeded, creat
 
 Earlier entries for the Keycloak, Kafka and portal-based integration were removed with that architecture. The history
 remains in git.
+
+## AWS deployment branch: static validation (feature/aws-deployment)
+
+Application code on this branch is identical to the local tag `v1.0.0-local`; the application results above apply to that
+code, not to a deployed environment. Nothing was provisioned, applied or deployed.
+
+| Check | Command | Result |
+|---|---|---|
+| Terraform format | `terraform fmt -check -recursive` (container `hashicorp/terraform:1.10`) | pass |
+| Terraform validate, development | `init -backend=false` then `validate` (container) | pass |
+| Terraform validate, production | `init -backend=false` then `validate` (container) | pass |
+| Terraform validate, bootstrap | `init -backend=false` then `validate` (container) | pass |
+| Helm lint | `helm lint deployment/helm/app -f deployment/aws/values/common.yaml -f deployment/helm/apps/erp.yaml` | pass, 0 failed |
+| Helm render, seven releases | `helm template <app> deployment/helm/app -n lsk-<app> -f ... -f ...` for each app | pass, 7 of 7 render, 10 resources each, exact hostnames |
+| Shell syntax | `bash -n scripts/aws/*.sh` | pass, 11 of 11 |
+| Secret scan (patterns: AWS keys, private keys, literal passwords) | grep over `infrastructure/aws`, `deployment`, `scripts/aws`, CI, `docs/aws` | no credentials found; matches were variable names and git-ignored provider binaries |
+| Kubernetes manifest validation | `kubectl apply --dry-run=client --validate=false` | **not run as a valid check**: kubectl's current context points at a live GKE endpoint and the auth plugin failed, so the command reached a real cluster. No further kubectl was run. |
+| Schema validation (kubeconform) | not installed | not run |
+| Container image build | `docker build -f services/<app>/Dockerfile` | not run in this pass; CI job defined |
+| Trivy image scan | CI job defined | not run |
+| Application unit and API tests | `compose.test.yml` | not re-run for this branch; results are from the local gate |
+| Browser tests | Playwright | not run against any cloud URL |
+| Live smoke test | `scripts/aws/smoke-test.sh` | not run: no environment exists |
+
+Known gaps found during review:
+- `compose.test.yml` still defines `keycloak` and `kafka` services from the superseded Order-to-Cash design. The CI test
+  job uses this file, so it inherits those services. Remove or isolate them before relying on CI.
+- The GitHub OIDC roles referenced by `aws-ci.yml` (`AWS_PLAN_ROLE_ARN`) are not created by Terraform yet.
+- Cost figures in CLOUD_COST_ESTIMATE.md are from list prices as known to the author, not fetched live. They must be
+  re-checked in the AWS Pricing Calculator before approval.
+- CAA records for rtellus-maint.com were not verified (resolver does not support CAA).
