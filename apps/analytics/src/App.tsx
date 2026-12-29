@@ -1,8 +1,9 @@
 import { createBrowserRouter, Navigate, Outlet, RouterProvider } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AppShell, LoginPage, Notice, session, useSession } from "@lsk/ui";
-import { BarChart3, Boxes, Briefcase, Database, ListChecks } from "lucide-react";
-import { displayName, hasAnyRole, READ_ROLES, roleLabel } from "./lib/auth";
+import { BarChart3, Boxes, Briefcase, Database, ListChecks, ShieldCheck } from "lucide-react";
+import { ADMIN_ROLES, displayName, hasAnyRole, READ_ROLES, roleLabel } from "./lib/auth";
+import { AdministrationPage } from "./pages/Administration";
 import { DashboardPage } from "./pages/Dashboard";
 import { DatasetsPage } from "./pages/Datasets";
 import { ModelsPage } from "./pages/Models";
@@ -20,6 +21,7 @@ function Layout() {
     { to: "/models", label: "Models", icon: Boxes, visible: hasAnyRole(READ_ROLES) },
     { to: "/predict", label: "Predict", icon: Briefcase, visible: hasAnyRole(READ_ROLES) },
     { to: "/jobs", label: "Jobs", icon: ListChecks, visible: hasAnyRole(READ_ROLES) },
+    { to: "/administration", label: "Administration", icon: ShieldCheck, visible: hasAnyRole(ADMIN_ROLES) },
   ];
   return (
     <AppShell
@@ -47,6 +49,7 @@ const router = createBrowserRouter([
       { path: "models", element: <ModelsPage /> },
       { path: "predict", element: <PredictPage /> },
       { path: "jobs", element: <JobsPage /> },
+      { path: "administration", element: <AdministrationPage /> },
       { path: "*", element: <Navigate to="/" replace /> },
     ],
   },

@@ -1,8 +1,10 @@
 import { createBrowserRouter, Navigate, Outlet, RouterProvider } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AppShell, LoginPage, Notice, session, useSession } from "@lsk/ui";
-import { LayoutDashboard, Truck, Users } from "lucide-react";
-import { displayName, hasAnyRole, READ_ROLES, roleLabel } from "./lib/auth";
+import { LayoutDashboard, ShieldCheck, Truck, Users, Wrench } from "lucide-react";
+import { ADMIN_ROLES, displayName, hasAnyRole, READ_ROLES, roleLabel } from "./lib/auth";
+import { OperationsPage } from "./pages/Operations";
+import { AdministrationPage } from "./pages/Administration";
 import { DashboardPage } from "./pages/Dashboard";
 import { ShipmentsPage } from "./pages/Shipments";
 import { ShipmentDetailPage } from "./pages/ShipmentDetail";
@@ -17,6 +19,8 @@ function Layout() {
     { to: "/", label: "Dashboard", icon: LayoutDashboard, visible: hasAnyRole(READ_ROLES) },
     { to: "/shipments", label: "Shipments", icon: Truck, visible: hasAnyRole(READ_ROLES) },
     { to: "/carriers", label: "Carriers", icon: Users, visible: hasAnyRole(READ_ROLES) },
+      { to: "/operations", label: "Transport operations", icon: Wrench, visible: hasAnyRole(READ_ROLES) },
+    { to: "/administration", label: "Administration", icon: ShieldCheck, visible: hasAnyRole(ADMIN_ROLES) },
   ];
   return (
     <AppShell
@@ -42,6 +46,8 @@ const router = createBrowserRouter([
       { path: "shipments", element: <ShipmentsPage /> },
       { path: "shipments/:shipmentId", element: <ShipmentDetailPage /> },
       { path: "carriers", element: <CarriersPage /> },
+      { path: "operations", element: <OperationsPage /> },
+      { path: "administration", element: <AdministrationPage /> },
       { path: "*", element: <Navigate to="/" replace /> },
     ],
   },

@@ -31,6 +31,7 @@ export function roleLabel(): string {
 // Mirrors the server-side role sets in services/erp/erp/api.py. The server is the authority; the
 // UI only hides controls the caller cannot use.
 export const SALES_ROLES = ["sales_representative", "commercial_manager"];
+export const ADMIN_ROLES = ["enterprise_administrator"];
 export const APPROVAL_ROLES = ["commercial_manager"];
 export const FINANCE_ROLES = ["finance_analyst", "finance_approver", "commercial_manager", "executive_viewer", "enterprise_administrator"];
 export const READ_ROLES = [

@@ -31,3 +31,4 @@ export const READ_ROLES = ["customer_service_representative", "commercial_manage
 export const CASE_ROLES = ["customer_service_representative", "commercial_manager"];
 export const REQUEST_ROLES = ["customer_service_representative"];
 export const DECIDE_ROLES = ["commercial_manager"];
+export const ADMIN_ROLES = ["enterprise_administrator"];

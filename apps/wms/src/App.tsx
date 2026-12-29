@@ -1,8 +1,10 @@
 import { createBrowserRouter, Navigate, Outlet, RouterProvider } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AppShell, LoginPage, Notice, session, useSession } from "@lsk/ui";
-import { ArrowLeftRight, ClipboardList, LayoutDashboard, PackageSearch, PlusCircle } from "lucide-react";
-import { displayName, hasAnyRole, MANAGER_ROLES, READ_ROLES, roleLabel } from "./lib/auth";
+import { ArrowLeftRight, ClipboardList, LayoutDashboard, PackageSearch, PlusCircle, ShieldCheck, Warehouse } from "lucide-react";
+import { ADMIN_ROLES, displayName, hasAnyRole, MANAGER_ROLES, READ_ROLES, roleLabel } from "./lib/auth";
+import { OperationsPage } from "./pages/Operations";
+import { AdministrationPage } from "./pages/Administration";
 import { DashboardPage } from "./pages/Dashboard";
 import { FulfilmentPage } from "./pages/Fulfilment";
 import { FulfilmentDetailPage } from "./pages/FulfilmentDetail";
@@ -21,6 +23,8 @@ function Layout() {
     { to: "/release", label: "Release order", icon: PlusCircle, visible: hasAnyRole(MANAGER_ROLES) },
     { to: "/inventory", label: "Inventory", icon: PackageSearch, visible: hasAnyRole(READ_ROLES) },
     { to: "/movements", label: "Movements", icon: ArrowLeftRight, visible: hasAnyRole(READ_ROLES) },
+    { to: "/operations", label: "Warehouse operations", icon: Warehouse, visible: hasAnyRole(READ_ROLES) },
+    { to: "/administration", label: "Administration", icon: ShieldCheck, visible: hasAnyRole(ADMIN_ROLES) },
   ];
   return (
     <AppShell
@@ -48,6 +52,8 @@ const router = createBrowserRouter([
       { path: "release", element: <ReleasePage /> },
       { path: "inventory", element: <InventoryPage /> },
       { path: "movements", element: <MovementsPage /> },
+      { path: "operations", element: <OperationsPage /> },
+      { path: "administration", element: <AdministrationPage /> },
       { path: "*", element: <Navigate to="/" replace /> },
     ],
   },

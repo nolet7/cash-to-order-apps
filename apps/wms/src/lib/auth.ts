@@ -29,3 +29,4 @@ export function roleLabel(): string {
 export const READ_ROLES = ["warehouse_operator", "warehouse_manager", "executive_viewer", "enterprise_administrator"];
 export const WORK_ROLES = ["warehouse_operator", "warehouse_manager"];
 export const MANAGER_ROLES = ["warehouse_manager"];
+export const ADMIN_ROLES = ["enterprise_administrator"];

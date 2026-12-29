@@ -1,8 +1,9 @@
 import { createBrowserRouter, Navigate, Outlet, RouterProvider } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AppShell, LoginPage, Notice, session, useSession } from "@lsk/ui";
-import { ArrowDownToLine, ArrowUpFromLine, LayoutDashboard, ListChecks, RotateCcw, Users } from "lucide-react";
-import { displayName, hasAnyRole, READ_ROLES, roleLabel } from "./lib/auth";
+import { ArrowDownToLine, ArrowUpFromLine, LayoutDashboard, ListChecks, RotateCcw, ShieldCheck, Users } from "lucide-react";
+import { ADMIN_ROLES, displayName, hasAnyRole, READ_ROLES, roleLabel } from "./lib/auth";
+import { AdministrationPage } from "./pages/Administration";
 import { DashboardPage } from "./pages/Dashboard";
 import { TransactionsPage } from "./pages/Transactions";
 import { TransactionDetailPage } from "./pages/TransactionDetail";
@@ -23,6 +24,7 @@ function Layout() {
     { to: "/outbound", label: "Generate", icon: ArrowUpFromLine, visible: hasAnyRole(READ_ROLES) },
     { to: "/dead-letters", label: "Dead letters", icon: RotateCcw, visible: hasAnyRole(READ_ROLES) },
     { to: "/partners", label: "Partners", icon: Users, visible: hasAnyRole(READ_ROLES) },
+    { to: "/administration", label: "Administration", icon: ShieldCheck, visible: hasAnyRole(ADMIN_ROLES) },
   ];
   return (
     <AppShell
@@ -51,6 +53,7 @@ const router = createBrowserRouter([
       { path: "outbound", element: <OutboundPage /> },
       { path: "dead-letters", element: <DeadLettersPage /> },
       { path: "partners", element: <PartnersPage /> },
+      { path: "administration", element: <AdministrationPage /> },
       { path: "*", element: <Navigate to="/" replace /> },
     ],
   },

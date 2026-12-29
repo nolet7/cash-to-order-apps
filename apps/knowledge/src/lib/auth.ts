@@ -37,3 +37,4 @@ export const SEARCH_ROLES = [
   "ml_engineer", "enterprise_administrator", "knowledge_administrator",
 ];
 export const CURATOR_ROLES = ["knowledge_administrator"];
+export const ADMIN_ROLES = ["enterprise_administrator"];

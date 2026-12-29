@@ -27,6 +27,7 @@ export function roleLabel(): string {
 }
 
 // Mirrors services/analytics/analytics/api.py. The server is the authority; the UI only hides controls.
+export const ADMIN_ROLES = ["enterprise_administrator"];
 export const READ_ROLES = ["data_engineer", "ml_engineer", "executive_viewer", "finance_analyst", "enterprise_administrator"];
 export const DATA_OPS = ["data_engineer", "enterprise_administrator"];
 export const ML_OPS = ["ml_engineer", "enterprise_administrator"];

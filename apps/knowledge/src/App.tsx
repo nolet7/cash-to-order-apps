@@ -1,8 +1,10 @@
 import { createBrowserRouter, Navigate, Outlet, RouterProvider } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AppShell, LoginPage, Notice, session, useSession } from "@lsk/ui";
-import { Library, Search, ShieldCheck } from "lucide-react";
-import {CURATOR_ROLES, displayName, hasAnyRole, roleLabel, SEARCH_ROLES } from "./lib/auth";
+import { FileCheck, Library, Search, ShieldCheck } from "lucide-react";
+import { ADMIN_ROLES, CURATOR_ROLES, displayName, hasAnyRole, roleLabel, SEARCH_ROLES } from "./lib/auth";
+import { GovernancePage } from "./pages/Governance";
+import { AdministrationPage } from "./pages/Administration";
 import { AskPage } from "./pages/Ask";
 import { LibraryPage } from "./pages/Library";
 import { CurationPage } from "./pages/Curation";
@@ -16,6 +18,8 @@ function Layout() {
     { to: "/", label: "Ask", icon: Search, visible: hasAnyRole(SEARCH_ROLES) },
     { to: "/library", label: "Library", icon: Library, visible: hasAnyRole(SEARCH_ROLES) },
     { to: "/curation", label: "Curation", icon: ShieldCheck, visible: hasAnyRole(CURATOR_ROLES) },
+    { to: "/governance", label: "Governance", icon: FileCheck, visible: hasAnyRole(SEARCH_ROLES) },
+    { to: "/administration", label: "Administration", icon: ShieldCheck, visible: hasAnyRole(ADMIN_ROLES) },
   ];
   return (
     <AppShell
@@ -41,6 +45,8 @@ const router = createBrowserRouter([
       { path: "library", element: <LibraryPage /> },
       { path: "library/:documentId", element: <LibraryPage /> },
       { path: "curation", element: <CurationPage /> },
+      { path: "governance", element: <GovernancePage /> },
+      { path: "administration", element: <AdministrationPage /> },
       { path: "*", element: <Navigate to="/" replace /> },
     ],
   },

@@ -1,8 +1,8 @@
 import { createBrowserRouter, Navigate, Outlet, RouterProvider } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AppShell, LoginPage, Notice, session, useSession } from "@lsk/ui";
-import { Building2, FileText, LayoutDashboard, Package, PlusCircle, ReceiptText } from "lucide-react";
-import { displayName, FINANCE_ROLES, hasAnyRole, READ_ROLES, roleLabel, SALES_ROLES } from "./lib/auth";
+import { Building2, FileText, LayoutDashboard, Package, PlusCircle, ReceiptText, ShieldCheck } from "lucide-react";
+import { ADMIN_ROLES, displayName, FINANCE_ROLES, hasAnyRole, READ_ROLES, roleLabel, SALES_ROLES } from "./lib/auth";
 import { DashboardPage } from "./pages/Dashboard";
 import { OrdersPage } from "./pages/Orders";
 import { OrderNewPage } from "./pages/OrderNew";
@@ -13,6 +13,8 @@ import { ProductsPage } from "./pages/Products";
 import { InvoicesPage } from "./pages/Invoices";
 import { FinancePage } from "./pages/Finance";
 import { ProcurementPage } from "./pages/Procurement";
+import { CommercePage } from "./pages/Commerce";
+import { AdministrationPage } from "./pages/Administration";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 15_000 } },
@@ -25,6 +27,8 @@ function Layout() {
     { to: "/orders/new", label: "New order", icon: PlusCircle, visible: hasAnyRole(SALES_ROLES) },
     { to: "/finance", label: "Finance", icon: ReceiptText, visible: hasAnyRole(READ_ROLES) },
     { to: "/procurement", label: "Procurement", icon: Building2, visible: hasAnyRole(READ_ROLES) },
+    { to: "/commerce", label: "Quotes & fulfilment", icon: FileText, visible: hasAnyRole(READ_ROLES) },
+    { to: "/administration", label: "Administration", icon: ShieldCheck, visible: hasAnyRole(ADMIN_ROLES) },
     { to: "/customers", label: "Customers", icon: Building2, visible: hasAnyRole(READ_ROLES) },
     { to: "/products", label: "Products", icon: Package, visible: hasAnyRole(READ_ROLES) },
     { to: "/invoices", label: "Invoices", icon: ReceiptText, visible: hasAnyRole(FINANCE_ROLES) },
@@ -60,6 +64,8 @@ const router = createBrowserRouter([
       { path: "finance", element: <FinancePage /> },
       { path: "procurement", element: <ProcurementPage /> },
       { path: "procurement/:purchaseOrderId", element: <ProcurementPage /> },
+      { path: "commerce", element: <CommercePage /> },
+      { path: "administration", element: <AdministrationPage /> },
       { path: "*", element: <Navigate to="/" replace /> },
     ],
   },

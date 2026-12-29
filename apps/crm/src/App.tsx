@@ -1,8 +1,10 @@
 import { createBrowserRouter, Navigate, Outlet, RouterProvider } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AppShell, LoginPage, Notice, session, useSession } from "@lsk/ui";
-import { BadgeCheck, Briefcase, LayoutDashboard, Users } from "lucide-react";
-import { displayName, hasAnyRole, READ_ROLES, roleLabel } from "./lib/auth";
+import { BadgeCheck, Briefcase, LayoutDashboard, ShieldCheck, Target, Users } from "lucide-react";
+import { ADMIN_ROLES, displayName, hasAnyRole, READ_ROLES, roleLabel } from "./lib/auth";
+import { PipelinePage } from "./pages/Pipeline";
+import { AdministrationPage } from "./pages/Administration";
 import { DashboardPage } from "./pages/Dashboard";
 import { CustomersPage } from "./pages/Customers";
 import { CustomerDetailPage } from "./pages/CustomerDetail";
@@ -20,6 +22,8 @@ function Layout() {
     { to: "/customers", label: "Customers", icon: Users, visible: hasAnyRole(READ_ROLES) },
     { to: "/cases", label: "Cases", icon: Briefcase, visible: hasAnyRole(READ_ROLES) },
     { to: "/compensation", label: "Compensation", icon: BadgeCheck, visible: hasAnyRole(READ_ROLES) },
+      { to: "/pipeline", label: "Pipeline and accounts", icon: Target, visible: hasAnyRole(READ_ROLES) },
+    { to: "/administration", label: "Administration", icon: ShieldCheck, visible: hasAnyRole(ADMIN_ROLES) },
   ];
   return (
     <AppShell
@@ -47,6 +51,8 @@ const router = createBrowserRouter([
       { path: "cases", element: <CasesPage /> },
       { path: "cases/:caseId", element: <CaseDetailPage /> },
       { path: "compensation", element: <CompensationPage /> },
+      { path: "pipeline", element: <PipelinePage /> },
+      { path: "administration", element: <AdministrationPage /> },
       { path: "*", element: <Navigate to="/" replace /> },
     ],
   },
