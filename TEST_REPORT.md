@@ -44,16 +44,40 @@ Notes:
 
 ## Not yet verified (gate items still open)
 
-- Playwright browser tests: not written or run.
-- Restart persistence: not run on the new independent stack.
-- Independent operation (each application with the other six stopped): not run.
-- Browser pass through the new login screens: not run.
 - Live business workflows (ERP order approval, WMS release and dispatch, TMS shipment lifecycle, CRM compensation, EDI
   inbound-to-acknowledgement, Analytics prediction): covered by the API tests above, not exercised live after the
   independence change.
 - Mandate items not yet built: ERP refunds, AR aging and procurement; WMS bins, lots and returns; CRM opportunities
   and attachments; Knowledge file storage (MinIO was unavailable: image pull denied); Analytics PySpark and MLflow;
   full 50,000-record seed profile; customer handover package.
+
+## Browser tests (Playwright 1.52, Chromium headless, against the live stack)
+
+Command: `npx playwright test -c e2e/playwright.config.ts` (from a folder with `@playwright/test` installed; see `e2e/`).
+Result: **8 passed** (48.1 s), exit 0. One spec file per application; each uses only its own origin.
+
+- ERP: wrong password refused on the login form; sales representative opens the sales order list and an order.
+- WMS: operator sees inventory rows and fulfilment order rows.
+- TMS: planner opens shipment SHP-45001 and sees the carrier mechanical issue on its timeline.
+- CRM: service representative opens case CASE-7001.
+- Knowledge: search for "delivery compensation approval" shows POL-DELIVERY-003@3.0.
+- Analytics: finance analyst sees dashboard figures computed from stored data.
+- EDI: sales representative opens EDI-850-1001 and sees its raw X12 (ISA segment).
+
+Two earlier failing runs were test-side: the first navigated with `page.goto`, which reloads the page and drops the
+in-memory session; the second clicked before the sign-in button was enabled. Both were fixed in the specs, not in
+the applications.
+
+## Restart persistence (live)
+
+- Recorded business totals, restarted ERP, WMS, TMS, CRM, Knowledge, Analytics and EDI, re-read totals: identical.
+- Wrote a new CRM case (CASE-7101, 201) and a new ERP sales order (ORD-10307, 201), restarted CRM and ERP, re-read:
+  CRM search finds the case (1); ERP order total rose from 62 to 63 and held.
+
+## Independent operation (live)
+
+- Stopped all seven applications, then started each one alone with its own database. Each reached `/readyz` 200
+  without the other six running: ERP, WMS, TMS, CRM, Knowledge, Analytics, EDI.
 
 ## Superseded results
 
