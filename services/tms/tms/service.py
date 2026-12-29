@@ -159,6 +159,9 @@ async def report_exception(session: AsyncSession, *, tenant_id: str, shipment_id
     shipment.exception_type = exception_type
     shipment.exception = text_detail
     shipment.updated_at = _now()
+    from tms.ext import record_exception
+
+    await record_exception(session, shipment, exception_type, text_detail, actor)
     if exception_type == "carrier_cancellation":
         shipment.status = "cancelled"
         _shipment_event(session, shipment, "carrier_cancelled", actor, correlation_id, text_detail)

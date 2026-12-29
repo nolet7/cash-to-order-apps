@@ -18,6 +18,7 @@ from c2o_common.audit import audit_router, install_request_controls
 from c2o_common.credentials import credentials_router
 from c2o_common.webhooks import dispatch_loop, webhook_router
 from tms.api import router as api_router
+from tms.ext_api import router as ext_router
 from tms.compat import router as compat_router
 from tms.migrations import run_migrations
 from tms.seed import seed_transport_universe
@@ -83,6 +84,7 @@ def create_app(settings: Settings | None = None, *, verifier: JwtVerifier | None
     app.include_router(webhook_router(get_session=get_session, admin_roles=("enterprise_administrator",),
                                       actor_of=lambda principal: principal.username or principal.subject))
     app.include_router(api_router)
+    app.include_router(ext_router)
     app.include_router(compat_router)
     mount_spa(app, Path(__file__).resolve().parents[1] / "static")
     return app

@@ -65,6 +65,7 @@ class Shipment(Base):
     pickup_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     recipient: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    appointment_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     partial: Mapped[bool] = mapped_column(Boolean, default=False)
     freight_cost: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

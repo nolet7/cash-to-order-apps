@@ -24,7 +24,7 @@ AUDIENCE = "lsk-tms"
 KID = "tms-test-key"
 TEST_TENANT = "lsk-us"
 TRUNCATE_SQL = (
-    "TRUNCATE shipment_events, shipments, drivers, vehicles, carriers, outbox_events, processed_events, "
+    "TRUNCATE shipment_exceptions, shipment_events, shipments, drivers, vehicles, carriers, outbox_events, processed_events, "
     "webhook_deliveries, webhook_subscriptions, app_users "
     "RESTART IDENTITY CASCADE"
 )
