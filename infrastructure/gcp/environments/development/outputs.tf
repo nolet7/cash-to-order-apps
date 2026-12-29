@@ -6,14 +6,14 @@ output "cluster_location" {
   value = module.gke.cluster_location
 }
 
-output "ingress_ip_address" {
-  description = "Create one A record per application host pointing here (DNS_RECORDS_REQUIRED.md)."
-  value       = module.static_ip.address
+output "ingress_ip_addresses" {
+  description = "One reserved IP per application. Create the A record for each host (DNS_RECORDS_REQUIRED.md)."
+  value       = module.static_ip.addresses
 }
 
-output "ingress_ip_name" {
-  description = "Global address name the Ingress annotation references."
-  value       = module.static_ip.name
+output "ingress_ip_names" {
+  description = "Global address name per application, referenced by that application's Ingress annotation."
+  value       = module.static_ip.names
 }
 
 output "artifact_repository_url" {

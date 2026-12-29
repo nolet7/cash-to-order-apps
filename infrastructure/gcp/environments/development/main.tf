@@ -205,8 +205,9 @@ module "iam" {
 }
 
 module "static_ip" {
-  source = "../../modules/static-ip"
-  name   = local.name
+  source       = "../../modules/static-ip"
+  name         = local.name
+  applications = local.applications
 }
 
 module "budgets" {

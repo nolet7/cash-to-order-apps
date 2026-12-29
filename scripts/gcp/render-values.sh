@@ -20,12 +20,12 @@ require_json() {
   printf '%s' "$value"
 }
 
-ip_name="$(require_json '.ingress_ip_name.value')"
 repo_url="$(require_json '.artifact_repository_url.value')"
 
 for app in erp wms tms crm knowledge analytics edi; do
   hostname="$(require_json ".application_hostnames.value.${app}")"
   sa_email="$(require_json ".application_service_accounts.value.${app}")"
+  ip_name="$(require_json ".ingress_ip_names.value.${app}")"
   image="${repo_url}/${app}"
   sed -e "s#REGION-docker.pkg.dev/PROJECT_ID/lsk/APPLICATION#${image}#" \
       -e "s#STATIC_IP_NAME#${ip_name}#" \
