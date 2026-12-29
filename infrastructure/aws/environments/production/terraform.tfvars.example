@@ -1,0 +1,11 @@
+# Copy to terraform.tfvars (git-ignored) and replace the placeholders. Never commit the real file.
+region             = "us-east-1"
+environment        = "production"
+base_domain        = "rtellus-maint.com"
+admin_cidrs        = ["203.0.113.10/32"] # replace with the administrator's address
+alert_emails       = ["platform-alerts@example.com"]
+monthly_budget_usd = 1500
+node_desired       = 2
+rds_instance_class = "db.r6g.large"
+rds_multi_az       = true
+deletion_protection = true
