@@ -6,6 +6,30 @@ a status changes, and only mark Done when the test or live check is recorded in 
 
 Last reviewed: 2026-12-29 (start of the full-requirements pass).
 
+## Progress log (full-requirements pass)
+
+Backend closed, each with a suite run on a fresh database (commits in order):
+- `34be875` shared: scoped API credentials (read or read_write), audit trail of every successful write, per-caller rate limit, in all seven apps.
+- `11644da` ERP: quotations, price agreements, tier-capped discounts, fulfilment and backorders, invoice creation and approval (segregated), customer financial history. Suite 74.
+- `7354185` CRM: opportunities with stage rules, case attachments (PDF, PNG, JPEG, TXT, CSV; 2 MB), segments, contacts. Suite 28.
+- `2ea02bb` Knowledge: 123 governed documents, submit and segregated publish, supersession, PDF and DOCX originals, incremental sync, libraries, freshness filters. Suite 27.
+- `53bf4b8` TMS: exception history and resolution, reschedule and appointments, driver and vehicle management, proof of delivery, synthetic-labelled tracking, freight cost. Suite 25.
+- `ef190cd` WMS: reorder points, replenishment tasks, dashboard measures from stored data. Suite 41.
+- EDI and Analytics: already covered by existing routes (checked; no change).
+- `34be875` shared platform (credentials, audit, rate limits) rolled into all seven apps; `11644da`, `7354185`, `2ea02bb`, `53bf4b8`, `ef190cd`, `06b7375` backend work above.
+- `0238aa4` frontend screens for all new capabilities; shared audit and credential panels in `packages/ui`.
+- `9cbe21a` browser tests for the new capabilities; 21 passed across seven applications.
+- Documentation (not yet committed when this line was written): `docs/handover/` (README, API conventions, sample requests,
+  events and webhooks, shared identifiers, business processes, 16 scenarios, limitations, runbook), generated data
+  dictionary (`scripts/data_dictionary.py`), OpenAPI copies in `docs/api-contracts/`, a README per application.
+
+Still open, and the gate is therefore not passed: the full seed profile (only `light` exists), the MinIO, PySpark and MLflow
+decisions (recorded as deviations pending approval), the 16 scenarios (five seeded, the rest manual or not yet), restart
+persistence and independent operation on the final commit, and the tag. Cloud branches have not been created.
+
+Still open: frontend screens for the new APIs in each app, Playwright coverage for each app, the developer and handover
+documentation package, the full-volume seed profile, the 16 demo-scenario catalogue, and the tag and cloud branches.
+
 ## Shared platform (sections 3, 4, 16, 17, 18)
 
 | Requirement | Status | Evidence / gap |

@@ -404,3 +404,16 @@ Now in place:
 Gate status: NOT passed. See TEST_REPORT.md for what was run and what remains (Playwright, persistence and
 independent-operation checks, and the open mandate features). No v1.0.0-local tag has been created. No cloud branch
 has been created.
+
+## Full-requirements pass (current)
+
+- Gate: NOT PASSED. Remaining items and their state are listed in `docs/REQUIREMENTS_TRACE.md` (progress log) and
+  `docs/handover/LIMITATIONS.md`.
+- Built in this pass: shared scoped credentials, audit trail and rate limits; ERP quotations, pricing, fulfilment, backorders,
+  invoice approval and customer history; CRM opportunities, attachments and segments; Knowledge governance and corpus of 125
+  documents with PDF and DOCX originals; TMS exception history, rescheduling, drivers, proof of delivery, freight cost; WMS
+  replenishment and measured dashboard; Analytics events; screens for all of it; browser tests; handover package.
+- Not built: full seed profile; scenario seeding beyond the five present; an audit record of before and after values;
+  a shared rate limiter. Deviations pending approval: MinIO, PySpark, MLflow.
+- Cloud branches (`feature/aws-deployment`, `feature/gcp-deployment`) are not created; they start from the local tag.
+

@@ -79,6 +79,41 @@ the applications.
 - Stopped all seven applications, then started each one alone with its own database. Each reached `/readyz` 200
   without the other six running: ERP, WMS, TMS, CRM, Knowledge, Analytics, EDI.
 
+## Current results (full-requirements pass, latest commits)
+
+Each suite ran on a freshly recreated PostgreSQL test database (`docker compose -f compose.test.yml down -v`, then
+`docker compose -f compose.test.yml run --build --rm <app>-tests`). Older per-commit entries below remain as history.
+
+| Check | Command | Result |
+|---|---|---|
+| ERP suite | `erp-tests` | 74 passed |
+| WMS suite | `wms-tests` | 41 passed |
+| TMS suite | `tms-tests` | 26 passed |
+| CRM suite | `crm-tests` | 28 passed |
+| Knowledge suite | `knowledge-tests` | 27 passed |
+| Analytics suite | `analytics-tests` | 21 passed |
+| EDI suite | `edi-tests` | 28 passed |
+| Browser suite (seven applications) | `npx playwright test --workers=2` in a scratch copy of `e2e/` against the running containers | 21 passed |
+| Frontend builds | `npm run build -w @lsk/<app>-ui` for all seven | all exit 0 |
+| Readiness, all seven, after full rebuild | `curl http://localhost:<port>/readyz` | 200 on 8101 to 8107 |
+| Read-only sample requests | script run against the live services | all 27 return 200 after correction (see notes) |
+| Measured record counts | live APIs | recorded in `docs/handover/LIMITATIONS.md` |
+
+Notes on the run:
+- The shared library tests (27) run as a separate pytest step in the ERP test container and are reported separately from the
+  74 ERP application tests.
+- The browser suite first failed on test-side selectors and on a refund step that needed a payment first. Both were fixed in
+  the spec files. A parallel run once timed out on a single test; that test passed when run alone, and the full suite then
+  passed on a rerun with two workers.
+- Two samples failed on the first run and were corrected: a Knowledge permissions read by an administrator who cannot read
+  that document (the sample now uses a customer service representative, which returns 200), and an Analytics forecast for
+  a SKU with no history (the sample now uses `SKU-001`, which returns 200).
+
+Not run in this pass (must be run on the final commit before any tag):
+- Restart persistence (restart every application and compare recorded totals).
+- Independent operation (start each application alone with its own database).
+- The full seed profile (not built; see LIMITATIONS).
+
 ## ERP finance and procurement (commit 65e91a4)
 
 - `docker compose -f compose.test.yml run --build --rm erp-tests`: 60 passed (51 + 9 finance tests); shared libs 27 passed.
