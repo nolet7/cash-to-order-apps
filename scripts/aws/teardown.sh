@@ -30,4 +30,4 @@ expected="$(sha256sum destroy.txt | cut -d' ' -f1)"
 [[ "$LSK_APPROVED_DESTROY" == "$expected" ]] || { echo "approval does not match the reviewed destruction plan" >&2; exit 1; }
 terraform apply -input=false destroy.binary
 echo "destroyed. Remove the application DNS records listed in DNS_RECORDS_REQUIRED.md at the DNS provider. Do not touch others."
-echo "Check the post-teardown inventory in docs/aws/TEARDOWN_GUIDE.md for resources that keep charging."
+echo "Check the post-teardown inventory in TEARDOWN_GUIDE.md for resources that keep charging."

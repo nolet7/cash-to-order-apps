@@ -15,4 +15,4 @@ terraform validate
 terraform plan -input=false -var-file=terraform.tfvars -out=tfplan.binary
 terraform show -no-color tfplan.binary > tfplan.txt
 echo "plan written to ${root}/tfplan.binary (summary: ${root}/tfplan.txt)."
-echo "Review the plan and the cost estimate in docs/aws/CLOUD_COST_ESTIMATE.md, then ask for approval before tf-apply.sh."
+echo "Review the plan and the cost estimate in CLOUD_COST_ESTIMATE.md, then ask for approval before tf-apply.sh."

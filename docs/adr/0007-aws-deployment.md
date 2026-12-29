@@ -1,4 +1,4 @@
-# ADR 0001: AWS deployment architecture
+# ADR 0007: AWS deployment architecture
 
 Status: accepted for the static implementation. No infrastructure has been provisioned.
 

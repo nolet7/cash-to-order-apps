@@ -433,7 +433,7 @@ Done and committed:
 - Documentation: CLOUD_ARCHITECTURE, CLOUD_DEPLOYMENT_GUIDE, CLOUD_COST_ESTIMATE, DNS_CONFIGURATION_GUIDE,
   DNS_RECORDS_REQUIRED (Mode A, generated from a read-only lookup of the existing GoDaddy zone), CERTIFICATE_MANAGEMENT,
   SECURITY, APPLICATION_ENDPOINTS, ROLLBACK_GUIDE, DISASTER_RECOVERY_GUIDE, TEARDOWN_GUIDE, docs/aws/RESTORE.md,
-  ADR 0001.
+  ADR 0007.
 
 Open before any deployment:
 - Owner approval of the plan and cost estimate for development, then for production-style.
@@ -441,6 +441,9 @@ Open before any deployment:
 - Remove the `keycloak` and `kafka` services from `compose.test.yml`.
 - Create the GitHub OIDC roles (not yet in Terraform) and set the repository variables.
 - Re-verify cost estimates against the AWS Pricing Calculator.
+- PowerShell equivalents exist only for preflight. The plan, apply, render, deploy, database, smoke-test, rollback, backup
+  and teardown scripts need PowerShell versions before the mandate's script requirement is met.
+- The ADR is numbered 0007 because 0001 to 0006 are the baseline records. The GCP record is 0008.
 - Run container builds, Trivy, and kubeconform, which are not run yet.
 - The application S3 adapters and MinIO decision (carried from the local gate) are not built.
 - Check the CAA records at GoDaddy before certificate issuance.
