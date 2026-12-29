@@ -67,6 +67,8 @@ async def record_payment(session: AsyncSession, *, tenant_id: str, invoice_id: s
             raise DomainError(409, "idempotency_conflict", "This Idempotency-Key was used for a different payment")
         return existing
     invoice = await _invoice(session, tenant_id, invoice_id)
+    if invoice.status == "pending_approval":
+        raise DomainError(409, "invoice_not_approved", "Payments cannot be recorded against an invoice awaiting approval")
     open_balance = await balance(session, tenant_id, invoice)
     if open_balance <= 0:
         raise DomainError(409, "already_settled", "This invoice has no balance to pay")

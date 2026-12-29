@@ -13,17 +13,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from c2o_common.events import EventEnvelope
 from c2o_common.persistence import enqueue
+from erp.commerce_models import PriceAgreement
 from erp.models import Customer, Invoice, Product, SalesOrder, SalesOrderLine
 from erp.schemas import SalesOrderCreate
 
 CENT = Decimal("0.01")
 PRICE_PLACES = Decimal("0.0001")
-OPEN_STATUSES = ("draft", "confirmed", "processing")
-BILLABLE_STATUSES = ("confirmed", "processing", "fulfilled")
+OPEN_STATUSES = ("draft", "confirmed", "processing", "partially_fulfilled")
+BILLABLE_STATUSES = ("confirmed", "processing", "partially_fulfilled", "fulfilled")
+# Largest discount a customer tier may receive without a separate authority. Anything above is refused.
+DISCOUNT_LIMIT_BY_TIER = {"strategic": Decimal("20.00"), "priority": Decimal("10.00")}
+DEFAULT_DISCOUNT_LIMIT = Decimal("5.00")
 SEQUENCES = {
     "sales_order_seq": "ORD", "invoice_seq": "INV", "credit_note_seq": "CN", "payment_seq": "PAY", "refund_seq": "RFD",
     "supplier_seq": "SUP", "requisition_seq": "REQ", "purchase_order_seq": "PO", "goods_receipt_seq": "GR",
-    "supplier_invoice_seq": "SINV",
+    "supplier_invoice_seq": "SINV", "quotation_seq": "QUO",
 }
 
 
@@ -35,6 +39,33 @@ class DomainError(Exception):
         self.status = status
         self.code = code
         self.message = message
+
+
+async def price_line(session: AsyncSession, *, tenant_id: str, customer: Customer, product: Product, quantity: int,
+                     requested_price: Decimal | None, discount_percent: Decimal | None, today: date) -> tuple[Decimal, Decimal, Decimal, Decimal]:
+    """Return (list unit price, net unit price, discount percent, line total).
+
+    The base price is the requested price if one is given, else the customer's current price agreement, else the list
+    price. The discount is capped by the customer tier. The net unit price is stored, so line total = quantity x net.
+    """
+    agreement = (
+        await session.execute(
+            select(PriceAgreement).where(
+                PriceAgreement.tenant_id == tenant_id, PriceAgreement.customer_id == customer.id,
+                PriceAgreement.product_sku == product.sku, PriceAgreement.valid_from <= today,
+                or_(PriceAgreement.valid_until.is_(None), PriceAgreement.valid_until >= today),
+            ).order_by(PriceAgreement.valid_from.desc()).limit(1)
+        )
+    ).scalar_one_or_none()
+    list_unit = (agreement.unit_price if agreement else product.list_price).quantize(PRICE_PLACES, rounding=ROUND_HALF_EVEN)
+    base = requested_price.quantize(PRICE_PLACES, rounding=ROUND_HALF_EVEN) if requested_price is not None else list_unit
+    discount = (discount_percent if discount_percent is not None else Decimal("0")).quantize(Decimal("0.01"))
+    limit = DISCOUNT_LIMIT_BY_TIER.get(customer.tier, DEFAULT_DISCOUNT_LIMIT)
+    if discount < 0 or discount > limit:
+        raise DomainError(422, "discount_exceeds_authority", f"A {discount}% discount is above the {limit}% allowed for this customer tier")
+    net_unit = (base * (Decimal("100") - discount) / Decimal("100")).quantize(PRICE_PLACES, rounding=ROUND_HALF_EVEN)
+    line_total = (Decimal(quantity) * net_unit).quantize(CENT, rounding=ROUND_HALF_EVEN)
+    return list_unit, net_unit, discount, line_total
 
 
 def money(value: Decimal | None) -> str:
@@ -132,16 +163,18 @@ async def create_order(
         raise DomainError(422, "unknown_product", f"Unknown product: {missing[0]}")
 
     lines = []
+    today = datetime.now(timezone.utc).date()
     for number, line in enumerate(data.lines, start=1):
         product = products[line.product_sku]
-        unit_price = (line.unit_price if line.unit_price is not None else product.list_price).quantize(
-            PRICE_PLACES, rounding=ROUND_HALF_EVEN
+        list_unit, unit_price, discount, line_total = await price_line(
+            session, tenant_id=tenant_id, customer=customer, product=product, quantity=line.quantity,
+            requested_price=line.unit_price, discount_percent=line.discount_percent, today=today,
         )
-        line_total = (Decimal(line.quantity) * unit_price).quantize(CENT, rounding=ROUND_HALF_EVEN)
         lines.append(
             SalesOrderLine(
                 line_no=number, product_sku=product.sku, uom=product.uom, quantity=line.quantity,
-                unit_price=unit_price, line_total=line_total,
+                unit_price=unit_price, line_total=line_total, list_unit_price=list_unit,
+                discount_percent=discount, shipped_quantity=0,
             )
         )
     total = sum((line.line_total for line in lines), Decimal("0")).quantize(CENT)

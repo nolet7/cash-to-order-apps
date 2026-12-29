@@ -20,6 +20,7 @@ from c2o_common.webhooks import dispatch_loop, webhook_router
 from erp.api import router as sales_router
 from erp.compat import router as compat_router
 from erp.credit_api import router as credit_router
+from erp.commerce_api import router as commerce_router
 from erp.finance_api import router as finance_router
 from erp.migrations import run_migrations
 from erp.seed import seed_universe
@@ -94,6 +95,7 @@ def create_app(settings: Settings | None = None, *, verifier: JwtVerifier | None
     app.include_router(sales_router)
     app.include_router(credit_router)
     app.include_router(finance_router)
+    app.include_router(commerce_router)
     app.include_router(compat_router)
     # Registered last so API routes always win over the client-side fallback.
     mount_spa(app, Path(__file__).resolve().parents[1] / "static")

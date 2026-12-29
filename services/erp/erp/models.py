@@ -74,6 +74,9 @@ class SalesOrderLine(Base):
     quantity: Mapped[int] = mapped_column(Integer)
     unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 4))
     line_total: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    list_unit_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
+    discount_percent: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=Decimal("0.00"))
+    shipped_quantity: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class Invoice(Base):
@@ -89,6 +92,9 @@ class Invoice(Base):
     status: Mapped[str] = mapped_column(String(20))
     issued_on: Mapped[date] = mapped_column(Date)
     due_date: Mapped[date] = mapped_column(Date)
+    created_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    approved_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class CreditNote(Base):

@@ -20,6 +20,7 @@ class LineIn(BaseModel):
     product_sku: str = Field(min_length=2, max_length=64)
     quantity: int = Field(gt=0, le=1_000_000)
     unit_price: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=4)
+    discount_percent: Decimal | None = Field(default=None, ge=0, le=100, max_digits=5, decimal_places=2)
 
 
 class SalesOrderCreate(BaseModel):
