@@ -49,30 +49,15 @@ variable "tags" {
   default = {}
 }
 
-data "aws_iam_policy_document" "cluster_assume" {
-  statement {
-    actions = ["sts:AssumeRole"]
-    principals {
-      type        = "Service"
-      identifiers = ["eks.amazonaws.com"]
-    }
-  }
-}
-
-resource "aws_iam_role" "cluster" {
-  name               = "${var.name}-eks-cluster"
-  assume_role_policy = data.aws_iam_policy_document.cluster_assume.json
-  tags               = var.tags
-}
-
-resource "aws_iam_role_policy_attachment" "cluster" {
-  role       = aws_iam_role.cluster.name
-  policy_arn = "arn:aws:iam::aws:policy/AmazonEKSClusterPolicy"
+# The cluster role is created and trusted by an administrator before this root runs (scripts/aws/admin-create-project-roles.sh).
+# Terraform only reads it: a missing role fails the plan, which is the intended fail-closed behaviour.
+data "aws_iam_role" "cluster" {
+  name = "${var.name}-eks-cluster"
 }
 
 resource "aws_eks_cluster" "this" {
   name     = var.name
-  role_arn = aws_iam_role.cluster.arn
+  role_arn = data.aws_iam_role.cluster.arn
   version  = var.kubernetes_version
 
   vpc_config {
@@ -91,39 +76,18 @@ resource "aws_eks_cluster" "this" {
 
   enabled_cluster_log_types = ["api", "audit", "authenticator"]
   tags                      = var.tags
-  depends_on                = [aws_iam_role_policy_attachment.cluster]
 }
 
-data "aws_iam_policy_document" "node_assume" {
-  statement {
-    actions = ["sts:AssumeRole"]
-    principals {
-      type        = "Service"
-      identifiers = ["ec2.amazonaws.com"]
-    }
-  }
-}
-
-resource "aws_iam_role" "node" {
-  name               = "${var.name}-eks-nodes"
-  assume_role_policy = data.aws_iam_policy_document.node_assume.json
-  tags               = var.tags
-}
-
-resource "aws_iam_role_policy_attachment" "node" {
-  for_each = toset([
-    "arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy",
-    "arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy",
-    "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly",
-  ])
-  role       = aws_iam_role.node.name
-  policy_arn = each.value
+# Node role: created and trusted by an administrator (see the cluster role above). Managed policies are attached by the
+# administrator, not by this root.
+data "aws_iam_role" "node" {
+  name = "${var.name}-eks-nodes"
 }
 
 resource "aws_eks_node_group" "default" {
   cluster_name    = aws_eks_cluster.this.name
   node_group_name = "${var.name}-default"
-  node_role_arn   = aws_iam_role.node.arn
+  node_role_arn   = data.aws_iam_role.node.arn
   subnet_ids      = var.subnet_ids
   instance_types  = var.node_instance_types
 
@@ -137,8 +101,7 @@ resource "aws_eks_node_group" "default" {
     max_unavailable = 1
   }
 
-  tags       = var.tags
-  depends_on = [aws_iam_role_policy_attachment.node]
+  tags = var.tags
 }
 
 resource "aws_eks_addon" "pod_identity" {

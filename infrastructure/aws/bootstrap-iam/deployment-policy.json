@@ -55,7 +55,19 @@
       ],
       "Resource": "*",
       "Condition": {
-        "StringEquals": { "aws:RequestedRegion": "__REGION__", "aws:RequestTag/project": "lsk" }
+        "StringEquals": {
+          "aws:RequestedRegion": "__REGION__",
+          "aws:RequestTag/project": "lsk"
+        },
+        "ForAllValues:StringEquals": {
+          "aws:TagKeys": [
+            "project",
+            "Environment",
+            "Provider",
+            "ManagedBy",
+            "Name"
+          ]
+        }
       }
     },
     {
@@ -80,7 +92,10 @@
       ],
       "Resource": "*",
       "Condition": {
-        "StringEquals": { "aws:RequestedRegion": "__REGION__", "aws:ResourceTag/project": "lsk" }
+        "StringEquals": {
+          "aws:RequestedRegion": "__REGION__",
+          "aws:ResourceTag/project": "lsk"
+        }
       }
     },
     {
@@ -99,7 +114,9 @@
       ],
       "Resource": "*",
       "Condition": {
-        "StringEquals": { "aws:RequestedRegion": "__REGION__" }
+        "StringEquals": {
+          "aws:RequestedRegion": "__REGION__"
+        }
       }
     },
     {
@@ -125,7 +142,18 @@
       ],
       "Resource": "arn:aws:ecr:__REGION__:__ACCOUNT_ID__:repository/lsk/*",
       "Condition": {
-        "StringEquals": { "aws:RequestedRegion": "__REGION__" }
+        "StringEquals": {
+          "aws:RequestedRegion": "__REGION__"
+        },
+        "ForAllValues:StringEquals": {
+          "aws:TagKeys": [
+            "project",
+            "Environment",
+            "Provider",
+            "ManagedBy",
+            "Name"
+          ]
+        }
       }
     },
     {
@@ -156,7 +184,18 @@
         "arn:aws:eks:__REGION__:__ACCOUNT_ID__:podidentityassociation/lsk-development*/*"
       ],
       "Condition": {
-        "StringEquals": { "aws:RequestedRegion": "__REGION__" }
+        "StringEquals": {
+          "aws:RequestedRegion": "__REGION__"
+        },
+        "ForAllValues:StringEquals": {
+          "aws:TagKeys": [
+            "project",
+            "Environment",
+            "Provider",
+            "ManagedBy",
+            "Name"
+          ]
+        }
       }
     }
   ]

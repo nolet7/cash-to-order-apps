@@ -95,7 +95,8 @@ locals {
     "mcp.${var.base_domain}", "monitoring.${var.base_domain}", "developer.${var.base_domain}",
   ]
   tags = {
-    Project     = "lsk-enterprise"
+    # Authorization and cost tag, matched case-sensitively by the deployment policies.
+    project     = "lsk"
     Environment = var.environment
     Provider    = "aws"
     ManagedBy   = "terraform"
@@ -158,10 +159,9 @@ module "storage" {
 }
 
 module "iam" {
-  source               = "../../modules/iam"
-  storage_applications = keys(local.bucket_for)
-  name                 = local.name
-  cluster_name         = module.eks.cluster_name
+  source       = "../../modules/iam"
+  name         = local.name
+  cluster_name = module.eks.cluster_name
   applications = {
     for app in local.applications : app => {
       namespace       = "lsk-${app}"

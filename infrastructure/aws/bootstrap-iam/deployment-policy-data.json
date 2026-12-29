@@ -30,22 +30,48 @@
         "arn:aws:rds:__REGION__:__ACCOUNT_ID__:snapshot:rds:lsk-development-*"
       ],
       "Condition": {
-        "StringEquals": { "aws:RequestedRegion": "__REGION__" }
+        "StringEquals": {
+          "aws:RequestedRegion": "__REGION__"
+        },
+        "ForAllValues:StringEquals": {
+          "aws:TagKeys": [
+            "project",
+            "Environment",
+            "Provider",
+            "ManagedBy",
+            "Name"
+          ]
+        }
       }
     },
     {
       "Sid": "KmsCreateProjectKeys",
       "Effect": "Allow",
-      "Action": ["kms:CreateKey", "kms:TagResource"],
+      "Action": [
+        "kms:CreateKey"
+      ],
       "Resource": "*",
       "Condition": {
-        "StringEquals": { "aws:RequestedRegion": "__REGION__", "aws:RequestTag/project": "lsk" }
+        "StringEquals": {
+          "aws:RequestedRegion": "__REGION__",
+          "aws:RequestTag/project": "lsk"
+        },
+        "ForAllValues:StringEquals": {
+          "aws:TagKeys": [
+            "project",
+            "Environment",
+            "Provider",
+            "ManagedBy",
+            "Name"
+          ]
+        }
       }
     },
     {
       "Sid": "KmsModifyProjectKeys",
       "Effect": "Allow",
       "Action": [
+        "kms:TagResource",
         "kms:UntagResource",
         "kms:EnableKeyRotation",
         "kms:PutKeyPolicy",
@@ -57,7 +83,10 @@
       ],
       "Resource": "*",
       "Condition": {
-        "StringEquals": { "aws:RequestedRegion": "__REGION__", "aws:ResourceTag/project": "lsk" }
+        "StringEquals": {
+          "aws:RequestedRegion": "__REGION__",
+          "aws:ResourceTag/project": "lsk"
+        }
       }
     },
     {
@@ -66,8 +95,12 @@
       "Action": "kms:CreateGrant",
       "Resource": "*",
       "Condition": {
-        "Bool": { "kms:GrantIsForAWSResource": "true" },
-        "StringEquals": { "aws:RequestedRegion": "__REGION__" }
+        "Bool": {
+          "kms:GrantIsForAWSResource": "true"
+        },
+        "StringEquals": {
+          "aws:RequestedRegion": "__REGION__"
+        }
       }
     },
     {
@@ -86,7 +119,18 @@
       ],
       "Resource": "arn:aws:secretsmanager:__REGION__:__ACCOUNT_ID__:secret:lsk-development/*",
       "Condition": {
-        "StringEquals": { "aws:RequestedRegion": "__REGION__" }
+        "StringEquals": {
+          "aws:RequestedRegion": "__REGION__"
+        },
+        "ForAllValues:StringEquals": {
+          "aws:TagKeys": [
+            "project",
+            "Environment",
+            "Provider",
+            "ManagedBy",
+            "Name"
+          ]
+        }
       }
     },
     {
@@ -121,16 +165,27 @@
         "arn:aws:s3:::lsk-development-*/*"
       ],
       "Condition": {
-        "StringEquals": { "aws:RequestedRegion": "__REGION__" }
+        "StringEquals": {
+          "aws:RequestedRegion": "__REGION__"
+        }
       }
     },
     {
       "Sid": "NoPublicS3Acls",
       "Effect": "Deny",
-      "Action": ["s3:PutBucketAcl", "s3:PutObjectAcl"],
+      "Action": [
+        "s3:PutBucketAcl",
+        "s3:PutObjectAcl"
+      ],
       "Resource": "*",
       "Condition": {
-        "StringLike": { "s3:x-amz-acl": ["public-read*", "public-write*", "authenticated-read"] }
+        "StringLike": {
+          "s3:x-amz-acl": [
+            "public-read*",
+            "public-write*",
+            "authenticated-read"
+          ]
+        }
       }
     },
     {
@@ -153,18 +208,66 @@
       ]
     },
     {
-      "Sid": "AcmProjectCertificates",
+      "Sid": "AcmRequestProjectCertificates",
       "Effect": "Allow",
       "Action": [
         "acm:RequestCertificate",
+        "acm:AddTagsToCertificate"
+      ],
+      "Resource": "arn:aws:acm:__REGION__:__ACCOUNT_ID__:certificate/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "__REGION__",
+          "aws:RequestTag/project": "lsk"
+        },
+        "ForAllValues:StringEquals": {
+          "aws:TagKeys": [
+            "project",
+            "Environment",
+            "Provider",
+            "ManagedBy",
+            "Name"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "AcmModifyOnlyProjectCertificates",
+      "Effect": "Allow",
+      "Action": [
         "acm:DeleteCertificate",
-        "acm:AddTagsToCertificate",
         "acm:RemoveTagsFromCertificate",
         "acm:GetCertificate"
       ],
       "Resource": "arn:aws:acm:__REGION__:__ACCOUNT_ID__:certificate/*",
       "Condition": {
-        "StringEquals": { "aws:RequestedRegion": "__REGION__" }
+        "StringEquals": {
+          "aws:RequestedRegion": "__REGION__",
+          "aws:ResourceTag/project": "lsk"
+        }
+      }
+    },
+    {
+      "Sid": "DenyUntaggingAuthorizationTag",
+      "Effect": "Deny",
+      "Action": [
+        "ec2:DeleteTags",
+        "ecr:UntagResource",
+        "rds:RemoveTagsFromResource",
+        "eks:UntagResource",
+        "kms:UntagResource",
+        "secretsmanager:UntagResource",
+        "logs:UntagResource",
+        "acm:RemoveTagsFromCertificate",
+        "elasticloadbalancing:RemoveTags"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "ForAnyValue:StringEquals": {
+          "aws:TagKeys": [
+            "project"
+          ]
+        }
       }
     },
     {

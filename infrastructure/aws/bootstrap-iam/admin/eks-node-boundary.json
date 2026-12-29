@@ -1,0 +1,44 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "UNVERIFIED-ReadOnlyNodeDiscovery",
+      "Effect": "Allow",
+      "Action": ["ec2:Describe*", "autoscaling:DescribeAutoScalingGroups", "eks:DescribeCluster", "eks-auth:AssumeRoleForPodIdentity"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "UNVERIFIED-EcrAuthorizationToken",
+      "Effect": "Allow",
+      "Action": "ecr:GetAuthorizationToken",
+      "Resource": "*"
+    },
+    {
+      "Sid": "UNVERIFIED-EcrProjectRepositoriesOnly",
+      "Effect": "Allow",
+      "Action": ["ecr:BatchCheckLayerAvailability", "ecr:GetDownloadUrlForLayer", "ecr:BatchGetImage", "ecr:DescribeImages", "ecr:DescribeRepositories", "ecr:ListImages", "ecr:DescribeImageScanFindings", "ecr:GetLifecyclePolicy", "ecr:GetRepositoryPolicy", "ecr:ListTagsForResource"],
+      "Resource": "arn:aws:ecr:__REGION__:__ACCOUNT_ID__:repository/lsk/*"
+    },
+    {
+      "Sid": "UNVERIFIED-CniInterfacesOwnedByVpcCni",
+      "Effect": "Allow",
+      "Action": ["ec2:AttachNetworkInterface", "ec2:DetachNetworkInterface", "ec2:DeleteNetworkInterface", "ec2:AssignPrivateIpAddresses", "ec2:UnassignPrivateIpAddresses", "ec2:ModifyNetworkInterfaceAttribute"],
+      "Resource": "*",
+      "Condition": { "StringEquals": { "ec2:ResourceTag/eks:eni:owner": "amazon-vpc-cni", "aws:RequestedRegion": "__REGION__" } }
+    },
+    {
+      "Sid": "UNVERIFIED-CniCreateInterfacesInProjectSubnets",
+      "Effect": "Allow",
+      "Action": "ec2:CreateNetworkInterface",
+      "Resource": "*",
+      "Condition": { "StringEquals": { "aws:RequestedRegion": "__REGION__" } }
+    },
+    {
+      "Sid": "UNVERIFIED-TagClusterOwnedResources",
+      "Effect": "Allow",
+      "Action": "ec2:CreateTags",
+      "Resource": "*",
+      "Condition": { "StringEquals": { "aws:RequestedRegion": "__REGION__", "aws:ResourceTag/kubernetes.io/cluster/lsk-development": "owned" } }
+    }
+  ]
+}
