@@ -109,16 +109,17 @@ Notes on the run:
   that document (the sample now uses a customer service representative, which returns 200), and an Analytics forecast for
   a SKU with no history (the sample now uses `SKU-001`, which returns 200).
 
-Restart persistence and independent operation (run on the commit `275142c`, before the seed-profile change):
-- Restart: 23 totals read through the live APIs before `docker compose restart`, identical after it; all seven applications
-  back to readyz 200. Independence: each application started alone with its own database reached readyz 200 in turn.
-- These two checks predate the full seed profile. They must be run again on the final commit before any tag.
+Restart persistence and independent operation (rerun on the current code, after the seed-profile change):
+- Restart: 23 totals read through the live APIs before `docker compose restart` and after it; 0 differences. All seven
+  applications back to readyz 200.
+- Independence: each application started alone with its own database reached readyz 200 in turn; all services restored.
+  Three containers from the test compose project were running during the stop step; they are test databases.
 
 Full seed profile (run in this pass): the mandated volumes were read through the live APIs from a separate full-profile
 stack. Details and limits are in `docs/handover/LIMITATIONS.md`.
 
-Still open before any tag: the MinIO, PySpark and MLflow decisions, the sixteen scenarios' seeding (five present), and the
-audit's before and after values (not built).
+Still open before any tag: the MinIO, PySpark and MLflow decisions (see the requirements trace), and the audit's before and
+after values (not built). The sixteen scenarios: fourteen present (seeded, created by `scripts/demo_scenarios.py`, or documented).
 
 ## ERP finance and procurement (commit 65e91a4)
 

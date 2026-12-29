@@ -23,12 +23,19 @@ Backend closed, each with a suite run on a fresh database (commits in order):
   events and webhooks, shared identifiers, business processes, 16 scenarios, limitations, runbook), generated data
   dictionary (`scripts/data_dictionary.py`), OpenAPI copies in `docs/api-contracts/`, a README per application.
 
-Still open, and the gate is therefore not passed: the full seed profile (only `light` exists), the MinIO, PySpark and MLflow
-decisions (recorded as deviations pending approval), the 16 scenarios (five seeded, the rest manual or not yet), restart
-persistence and independent operation on the final commit, and the tag. Cloud branches have not been created.
-
-Still open: frontend screens for the new APIs in each app, Playwright coverage for each app, the developer and handover
-documentation package, the full-volume seed profile, the 16 demo-scenario catalogue, and the tag and cloud branches.
+Full-requirements pass, latest state:
+- Built and verified since the earlier entries: the full seed profile (`d5870e7`; live counts in LIMITATIONS), the scenario
+  records through the applications' APIs (`243c861`; 14 of 16 scenarios present), shared chunked inserts, contacts paging.
+- Gate: NOT PASSED. Open, and each needs a decision or access:
+  1. MinIO. The image pull is refused by the registry in this environment (`pull access denied`). PostgreSQL storage is in
+     use. Decision: accept PostgreSQL storage as a deviation, or provide a reachable image.
+  2. PySpark and MLflow. Required by the mandate's analytics stack; not adopted. Adopting them adds a JVM to the analytics
+     image and a sizeable dependency set. Decision: approve both, or accept the in-application registry and pandas.
+  3. Audit before and after values. The audit records method, path, status, actor and correlation, not field values.
+     Decision: accept request-level audit, or add a per-entity change record.
+  4. Scenario 15 (missing shipment information) is not possible through the API. Decision: accept the documented gap.
+- After those decisions: run the restart and independence checks on the final commit, then tag `v1.0.0-local`.
+- Cloud branches (`feature/aws-deployment`, `feature/gcp-deployment`) are not created. They start from the local tag.
 
 ## Shared platform (sections 3, 4, 16, 17, 18)
 
