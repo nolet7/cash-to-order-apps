@@ -12,6 +12,7 @@ REGION="${LSK_AWS_REGION:-us-east-2}"
 PROFILE="${LSK_AWS_PROFILE:-cash-to-order-aws}"
 ROLE_ARN="arn:aws:iam::${LSK_AWS_ACCOUNT_ID}:role/lsk-cash-to-order-deployment"
 failures=0
+ACCOUNT_ID="$LSK_AWS_ACCOUNT_ID"
 
 pass() { echo "PASS  $*"; }
 fail() { echo "FAIL  $*"; failures=$((failures + 1)); }
@@ -24,13 +25,13 @@ else
   fail "not running as the deployment role (got: $who)"
 fi
 
-simulate() { # expected action
-  local action="$1" expected="$2" decision
-  decision="$(aws --profile "$PROFILE" iam simulate-principal-policy \
+simulate() { # action expected [resource-arn]
+  local action="$1" expected="$2" resource="${3:-*}" decision
+  decision="$(aws iam simulate-principal-policy \
     --policy-source-arn "$ROLE_ARN" --action-names "$action" \
     --context-entries "ContextKeyName=aws:RequestedRegion,ContextKeyValues=${REGION},ContextKeyType=string" \
                       "ContextKeyName=aws:RequestTag/project,ContextKeyValues=lsk,ContextKeyType=string" \
-    --query 'EvaluationResults[0].EvalDecision' --output text 2>&1)"
+    --resource-arns "$resource" --query 'EvaluationResults[0].EvalDecision' --output text 2>&1)"
   if [[ "$decision" == "$expected" ]]; then
     pass "simulate $action -> $decision"
   else
@@ -40,14 +41,14 @@ simulate() { # expected action
 
 echo "== policy simulation (allowed for project work)"
 simulate ec2:CreateVpc allowed
-simulate eks:CreateCluster allowed
-simulate rds:CreateDBInstance allowed
-simulate ecr:CreateRepository allowed
-simulate s3:CreateBucket allowed
+simulate eks:CreateCluster allowed "arn:aws:eks:us-east-2:$ACCOUNT_ID:cluster/lsk-development"
+simulate rds:CreateDBInstance allowed "arn:aws:rds:us-east-2:$ACCOUNT_ID:db:lsk-development-pg"
+simulate ecr:CreateRepository allowed "arn:aws:ecr:us-east-2:$ACCOUNT_ID:repository/lsk/erp"
+simulate s3:CreateBucket allowed "arn:aws:s3:::lsk-development-knowledge"
 simulate kms:CreateKey allowed
-simulate secretsmanager:CreateSecret allowed
-simulate acm:RequestCertificate allowed
-simulate budgets:CreateBudget allowed
+simulate secretsmanager:CreateSecret allowed "arn:aws:secretsmanager:us-east-2:$ACCOUNT_ID:secret:lsk-development/erp/runtime"
+simulate acm:RequestCertificate allowed "arn:aws:acm:us-east-2:$ACCOUNT_ID:certificate/lsk-test"
+simulate budgets:ModifyBudget allowed "arn:aws:budgets::$ACCOUNT_ID:budget/lsk-development-monthly"
 
 echo "== policy simulation (must be denied)"
 simulate iam:CreateUser explicitDeny

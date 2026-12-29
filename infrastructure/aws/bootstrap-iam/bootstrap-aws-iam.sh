@@ -48,7 +48,7 @@ create_policy() {
   if aws iam get-policy --policy-arn "arn:aws:iam::${LSK_AWS_ACCOUNT_ID}:policy/${name}" >/dev/null 2>&1; then
     echo "exists, not changed: ${name}"
   else
-    run aws iam create-policy --policy-name "$name" --policy-document "file://$OUT/$file" \
+    run aws iam create-policy --policy-name "$name" --policy-document "file://$(cygpath -m "$OUT")/$file" \
       --tags Key=project,Value=lsk --output text --query 'Policy.Arn'
   fi
 }
@@ -62,7 +62,7 @@ if aws iam get-role --role-name "$ROLE" >/dev/null 2>&1; then
   echo "exists, not changed: role ${ROLE}"
 else
   run aws iam create-role --role-name "$ROLE" \
-    --assume-role-policy-document "file://$OUT/trust-policy.json" \
+    --assume-role-policy-document "file://$(cygpath -m "$OUT")/trust-policy.json" \
     --max-session-duration 14400 --tags Key=project,Value=lsk
 fi
 
