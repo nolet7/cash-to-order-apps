@@ -20,3 +20,10 @@ The existing demo sign-in uses an HttpOnly cookie named `c2o_session` on `localh
 
 - The legacy demo cookie login is retired when the portal migrates (Phase 9). Until then the legacy portal BFF keeps working.
 - Enforcing JWT on ERP breaks the legacy portal BFF and the AI repository's calls. The BFF switches to a client-credentials token in the same commit as the enforcement change.
+
+## Verified (Phase 1)
+
+- `KC_HOSTNAME=http://localhost:8180` pins the issuer. Tokens fetched from the host and from inside the compose network both carry `iss = http://localhost:8180/realms/lsk-enterprise`. Without the pin they differed.
+- Services must set `JWKS_URL` to the internal realm URL and `JWT_ISSUER` to the pinned issuer. The discovery document's `jwks_uri` is not usable from containers.
+- Keycloak 26's user-profile validation rejects `.invalid` email domains and parentheses in names. Synthetic users use `example.com` addresses and plain names.
+- Audience mapper: `oidc-audience-mapper` on the client, value `lsk-erp`. A client without it yields tokens with no `aud`, which the ERP rejects. Covered by `test_token_without_erp_audience_is_rejected`.

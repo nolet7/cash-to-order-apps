@@ -1,0 +1,123 @@
+{
+  "realm": "lsk-enterprise",
+  "enabled": true,
+  "displayName": "LSK Global Manufacturing & Distribution",
+  "sslRequired": "none",
+  "accessTokenLifespan": 900,
+  "roles": {
+    "realm": [
+      {"name": "enterprise_administrator"},
+      {"name": "sales_representative"},
+      {"name": "warehouse_operator"},
+      {"name": "warehouse_manager"},
+      {"name": "transportation_planner"},
+      {"name": "carrier_coordinator"},
+      {"name": "customer_service_representative"},
+      {"name": "commercial_manager"},
+      {"name": "finance_analyst"},
+      {"name": "finance_approver"},
+      {"name": "knowledge_administrator"},
+      {"name": "data_engineer"},
+      {"name": "ml_engineer"},
+      {"name": "executive_viewer"},
+      {"name": "ai_service_account"}
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "lsk-dev-cli",
+      "name": "Development CLI (dev only, direct grants for tests)",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": ["http://localhost:8080/*", "http://localhost:5173/*"],
+      "webOrigins": ["+"],
+      "protocolMappers": [
+        {
+          "name": "erp-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "lsk-erp",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "name": "tenant-id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "tenant_id",
+            "claim.name": "tenant_id",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "lsk-noaudience-cli",
+      "name": "Negative control: no audience mapper (dev only)",
+      "enabled": true,
+      "publicClient": true,
+      "directAccessGrantsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "tenant-id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "tenant_id",
+            "claim.name": "tenant_id",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "sam.sales",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "sam.sales@example.com",
+      "firstName": "Sam",
+      "lastName": "Sales",
+      "realmRoles": ["sales_representative"],
+      "attributes": {"tenant_id": ["lsk-us"]},
+      "credentials": [{"type": "password", "value": "dev-only-password", "temporary": false}]
+    },
+    {
+      "username": "wendy.warehouse",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "wendy.warehouse@example.com",
+      "firstName": "Wendy",
+      "lastName": "Warehouse",
+      "realmRoles": ["warehouse_operator"],
+      "attributes": {"tenant_id": ["lsk-us"]},
+      "credentials": [{"type": "password", "value": "dev-only-password", "temporary": false}]
+    },
+    {
+      "username": "eva.eu",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "eva.eu@example.com",
+      "firstName": "Eva",
+      "lastName": "Europe",
+      "realmRoles": ["sales_representative"],
+      "attributes": {"tenant_id": ["lsk-eu"]},
+      "credentials": [{"type": "password", "value": "dev-only-password", "temporary": false}]
+    }
+  ]
+}

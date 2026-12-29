@@ -6,7 +6,7 @@ Only commands that were actually run appear below. Anything not run is marked **
 
 ## Current phase
 
-**Phase 0 complete. Phase 1 partially complete** (shared library and ERP skeleton built and tested on PostgreSQL; Keycloak realm, legacy contract snapshots and the Kafka producer are not yet built).
+**Phase 0 complete. Phase 1 partially complete.** Built and tested: shared library, ERP skeleton on PostgreSQL, Keycloak realm with verified issuer and JWKS path. Not yet built: legacy contract snapshots and the Kafka producer.
 
 ## Commits on the feature branch
 
@@ -24,7 +24,7 @@ Only commands that were actually run appear below. Anything not run is marked **
 | GitHub CLI | `gh auth status` | Logged in as `nolet7`, HTTPS protocol |
 | Remote | `git ls-remote origin` | Reachable. `main` at `faf386b`. Feature branch not yet pushed |
 | Image pull | `docker pull pgvector/pgvector:pg16` | Succeeded (used by the ERP test database) |
-| Image pull | `docker pull quay.io/keycloak/keycloak:26.0` | Succeeded. Keycloak realm **not yet configured** |
+| Image pull | `docker pull quay.io/keycloak/keycloak:26.0` | Succeeded. Realm `lsk-enterprise` imported and verified (see Keycloak results below) |
 | Image pull | `docker pull apache/kafka:3.9.0` | Succeeded. Broker **not yet used** |
 | Image pull | `docker pull mcr.microsoft.com/playwright:v1.66.1-noble` | Succeeded. Playwright **not yet run** |
 | Image pull | `docker pull minio/minio:latest` | **Failed**: pull access denied (Docker Hub) |
@@ -39,7 +39,8 @@ Only commands that were actually run appear below. Anything not run is marked **
 Commands run, all inside containers (host pip is blocked by TLS interception):
 
 - `docker run --rm python:3.12-slim ... pip install -e . && pytest -q` in `libs/`: **16 passed** (before the final config tweak; see the final run below).
-- `docker compose -f compose.test.yml run --build --rm erp-tests`: runs the library suite and then the ERP suite against a real `pgvector/pgvector:pg16` PostgreSQL. Final run: **16 passed** (libs), **25 passed** (ERP), exit code **0**.
+- `docker compose -f compose.test.yml run --build --rm erp-tests`: runs the library suite and then the ERP suite against a real `pgvector/pgvector:pg16` PostgreSQL. Run before Keycloak: **16 passed** (libs), **25 passed** (ERP), exit code **0**.
+- Latest run, with Keycloak in `compose.test.yml`: **16 passed** (libs), **31 passed** (ERP, including 6 Keycloak integration tests, none skipped), exit code **0**.
 - Failure found and fixed during this phase:
   - `Protocol` imported from `collections.abc` (it is in `typing`). Fixed.
   - `unit_price` echoed `30.00` on create but read back as `30.0000` (ADR 0005 consistency). Fixed by storing quantized prices. Covered by `test_create_order_computes_decimal_total_and_returns_201`.
@@ -53,7 +54,7 @@ Commands run, all inside containers (host pip is blocked by TLS interception):
 | `/metrics` works | Done | `test_health_and_metrics_are_public` checks `c2o_http_requests_total` |
 | JWT rejects bad signature, wrong `iss`, wrong `aud`, expired token | Done | `libs/tests/test_security.py` (parametrized, including `alg=none`, unknown `kid`, missing tenant); `test_api.py` for audience, expiry and issuer through HTTP |
 | Role and tenant from claims, not parameters | Done | `test_tenant_comes_from_token_not_from_request` (extra field rejected); `test_other_tenant_cannot_read_order`; `test_roles_are_never_taken_from_unvalidated_input` |
-| Keycloak realm with audience mapper; `iss` verified from host and from compose network | **Not done** | Image pulled; realm not written. The tests use a locally generated key and a static key set |
+| Keycloak realm with audience mapper; `iss` verified from host and from compose network | **Done** | See Keycloak results. Host and in-network tokens carry the same `iss`; ERP verifies real Keycloak tokens through the live JWKS URL (`test_keycloak_integration.py`) |
 | Outbox row in the same transaction as the entity | Done | `test_order_and_outbox_row_commit_together`; `test_rollback_leaves_neither_order_nor_event` |
 | Relay publishes the outbox | Partly done | `relay_pending` publishes through a `Protocol` and is tested with a recording publisher, including failure and retry. **No Kafka producer yet** |
 | Idempotent consumer test | Done | `test_duplicate_delivery_runs_handler_once`; `test_failed_handler_leaves_no_marker_so_retry_succeeds` |
@@ -74,13 +75,36 @@ Test counts are from the last execution above. Coverage percentages were **not m
 
 - **MinIO** cannot be pulled from Docker Hub or quay.io. Phase 6 needs another source.
 - **Playwright on the host** timed out. Plan is to run it in the Microsoft Playwright image (pulled successfully).
-- **Keycloak** issuer behaviour is unverified until the realm is running.
+- **Keycloak issuer** was inconsistent (`127.0.0.1:8180` from the host, `c2o-keycloak:8080` in-network). Resolved by pinning `KC_HOSTNAME`. Verified, not assumed.
 - **Legacy consumers** (portal BFF and the AI repository) are unaffected by this phase. JWT enforcement on the real ERP port will require the BFF to switch to client-credentials tokens in the same change.
 - The mandate covers far more than one session. Phases 2–12 are not started.
 
 ## Next actions
 
-1. Keycloak realm `lsk-enterprise` with an audience mapper; verify `iss` from the host and from inside the compose network, and record the result here.
+1. ~~Keycloak realm~~ Done (this update).
+2. Capture §16 contract snapshots from the live legacy stack under `contracts/legacy/` before any replacement.
+3. Kafka producer behind the `EventPublisher` protocol, using `apache/kafka:3.9.0`, with a broker-backed relay test.
+4. Phase 2 (ERP complete).
 2. Capture §16 contract snapshots from the live legacy stack under `contracts/legacy/` before any replacement.
 3. Kafka producer behind the `EventPublisher` protocol, using `apache/kafka:3.9.0`, and a broker-backed relay test.
 4. Then Phase 2 (ERP complete).
+
+## Keycloak results (this update)
+
+Realm: `infra/keycloak/realm-lsk-enterprise.json`. Image `quay.io/keycloak/keycloak:26.0`, `start-dev --import-realm`, `KC_HOSTNAME=http://localhost:8180`.
+
+Commands run and results:
+
+- Discovery from host: `GET http://127.0.0.1:8180/realms/lsk-enterprise/.well-known/openid-configuration` returned 200 after the realm imported.
+- Token and claims from host and from a `python:3.12-slim` container on the same Docker network (reaching Keycloak as `c2o-keycloak:8080`), before `KC_HOSTNAME` was pinned:
+  - host `iss` = `http://127.0.0.1:8180/realms/lsk-enterprise`
+  - in-network `iss` = `http://c2o-keycloak:8080/realms/lsk-enterprise`. **Mismatch confirmed.**
+- After `KC_HOSTNAME=http://localhost:8180`, both host and in-network tokens carry `iss = http://localhost:8180/realms/lsk-enterprise`. `lsk-dev-cli` tokens have `aud = lsk-erp`, `tenant_id` and `realm_access.roles`. The negative control `lsk-noaudience-cli` has no `aud`, which the ERP rejects with 401.
+- Discovery's `jwks_uri` advertises `localhost:8180`. That address does not resolve inside containers, so services use the internal JWKS URL as a separate setting.
+
+Problems found and fixed:
+
+- Keycloak 26 refused every login with `Account is not fully set up`. Cause: user-profile validation fails on `.invalid` email domains and on parentheses in `lastName`. Confirmed by targeted admin-API updates. Fixed by using `example.com` addresses and plain names.
+- A container named `keycloak` already existed from an unrelated project. It was not touched. This work uses `c2o-keycloak` and `c2o-idnet`.
+
+Security note: the realm contains development-only passwords (`dev-only-password`), a development-only admin password, and the public client `lsk-dev-cli` with direct password grants. All are labelled dev-only. No production secret is committed.

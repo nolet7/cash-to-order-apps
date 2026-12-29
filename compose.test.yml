@@ -3,7 +3,7 @@ name: c2o-erp-test
 #
 # Run:  docker compose -f compose.test.yml run --rm erp-tests
 #
-# Credentials below are for this throwaway test database only.
+# Credentials below are for this throwaway test environment only.
 services:
   erp-db:
     image: pgvector/pgvector:pg16
@@ -19,12 +19,31 @@ services:
       timeout: 3s
       retries: 30
 
+  # Keycloak in development mode with the synthetic realm imported (infra/keycloak).
+  # KC_HOSTNAME pins the issuer so tokens carry the same iss whether fetched from the host or
+  # from inside the network. Services reach the realm by internal URL for JWKS and token calls.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: dev-only-admin
+      KC_HOSTNAME: http://localhost:8180
+    volumes:
+      - ./infra/keycloak:/opt/keycloak/data/import:ro
+
   erp-tests:
     build:
       context: .
       dockerfile: services/erp/Dockerfile.test
     environment:
       DATABASE_URL: postgresql+asyncpg://erp:erp-test-only@erp-db:5432/erp_test
+      JWT_ISSUER: http://localhost:8180/realms/lsk-enterprise
+      JWT_AUDIENCE: lsk-erp
+      JWKS_URL: http://keycloak:8080/realms/lsk-enterprise/protocol/openid-connect/certs
+      KEYCLOAK_TOKEN_URL: http://keycloak:8080/realms/lsk-enterprise/protocol/openid-connect/token
     depends_on:
       erp-db:
         condition: service_healthy
+      keycloak:
+        condition: service_started
