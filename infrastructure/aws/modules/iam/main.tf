@@ -40,8 +40,19 @@ resource "aws_iam_role" "app" {
   tags               = var.tags
 }
 
+variable "storage_applications" {
+  description = "Names of applications that get an object-store policy. Static, so plans do not depend on apply-time ARNs."
+  type        = list(string)
+  default     = []
+}
+
+# Keys come from storage_applications (static), so the plan does not depend on bucket ARNs that exist only after apply.
+locals {
+  app_storage = { for k in var.storage_applications : k => var.applications[k] }
+}
+
 data "aws_iam_policy_document" "app_storage" {
-  for_each = { for k, v in var.applications : k => v if v.bucket_arn != null }
+  for_each = local.app_storage
   statement {
     sid       = "ListOwnBucket"
     actions   = ["s3:ListBucket", "s3:GetBucketLocation"]

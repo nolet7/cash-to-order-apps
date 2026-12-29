@@ -16,7 +16,8 @@ terraform {
 }
 
 provider "aws" {
-  region = var.region
+  region              = var.region
+  allowed_account_ids = [var.expected_account_id]
   default_tags {
     tags = local.tags
   }
@@ -49,6 +50,11 @@ variable "alert_emails" {
 variable "monthly_budget_usd" {
   type    = number
   default = 75
+}
+
+variable "expected_account_id" {
+  description = "AWS account the provider may act in. Supplied in the git-ignored tfvars; the provider refuses any other account."
+  type        = string
 }
 
 variable "availability_zones" {
@@ -164,9 +170,10 @@ module "storage" {
 }
 
 module "iam" {
-  source       = "../../modules/iam"
-  name         = local.name
-  cluster_name = module.eks.cluster_name
+  source               = "../../modules/iam"
+  storage_applications = keys(local.bucket_for)
+  name                 = local.name
+  cluster_name         = module.eks.cluster_name
   applications = {
     for app in local.applications : app => {
       namespace       = "lsk-${app}"

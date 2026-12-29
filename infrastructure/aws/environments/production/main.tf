@@ -158,9 +158,10 @@ module "storage" {
 }
 
 module "iam" {
-  source       = "../../modules/iam"
-  name         = local.name
-  cluster_name = module.eks.cluster_name
+  source               = "../../modules/iam"
+  storage_applications = keys(local.bucket_for)
+  name                 = local.name
+  cluster_name         = module.eks.cluster_name
   applications = {
     for app in local.applications : app => {
       namespace       = "lsk-${app}"
