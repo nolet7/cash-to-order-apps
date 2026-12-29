@@ -70,8 +70,10 @@ for name in LSKCashToOrderDeploymentPolicy LSKCashToOrderDeploymentPolicy-Data L
   run aws iam attach-role-policy --role-name "$ROLE" --policy-arn "arn:aws:iam::${LSK_AWS_ACCOUNT_ID}:policy/${name}"
 done
 
-run aws iam put-user-policy --user-name "$DEPLOYER" \
-  --policy-name LSKCashToOrderAssumeDeploymentRole --policy-document "file://$OUT/assume-role-policy.json"
+# Customer managed and attached, not inline: the user's inline policy quota (2,048 bytes in total) is already exceeded.
+create_policy LSKCashToOrderAssumeDeploymentRole assume-role-policy.json
+run aws iam attach-user-policy --user-name "$DEPLOYER" \
+  --policy-arn "arn:aws:iam::${LSK_AWS_ACCOUNT_ID}:policy/LSKCashToOrderAssumeDeploymentRole"
 
 if [[ "$MODE" != "--apply" ]]; then
   echo "dry run complete. Nothing was changed. Re-run with --apply after approval."

@@ -63,7 +63,7 @@ Not granted: `AdministratorAccess`, `iam:*`, `sts:AssumeRole` on any role, any a
 
 ## 6. Decision requested
 
-Approve the bootstrap (`infrastructure/aws/bootstrap-iam/bootstrap-aws-iam.sh --apply`). It creates the four policies, the role and one inline policy on `aiengineer`. Before apply, the owner should confirm:
+Approve the bootstrap (`infrastructure/aws/bootstrap-iam/bootstrap-aws-iam.sh --apply`). It creates the five customer managed policies (four deployment policies and the assume-role policy), the role, and attaches the assume-role policy to `aiengineer`. It was changed from an inline policy because the user's inline quota is exceeded. Before apply, the owner should confirm:
 - The development project tag `project = lsk` will be used on all project resources.
 - Finding 3 is verified after bootstrap, before any cluster is created.
 - The temporary `LSKCashToOrderPreflight` policy is removed only after `verify-aws-permissions.sh` passes.

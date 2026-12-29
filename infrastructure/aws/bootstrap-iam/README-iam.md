@@ -11,7 +11,7 @@ Status: generated for review. **Not executed.** IAM changes happen only after th
 | `LSKCashToOrderDeploymentPolicy-IAM` | customer managed policy | Role management limited to project roles, boundary requirement, guardrails |
 | `lsk-development-role-boundary` | customer managed policy | Permissions boundary capping every pod and platform role |
 | `lsk-cash-to-order-deployment` | IAM role | The deployment identity (trusts only `aiengineer`, 4-hour maximum session, no access keys) |
-| `LSKCashToOrderAssumeDeploymentRole` | inline policy on `aiengineer` | Allows assuming the deployment role and nothing else |
+| `LSKCashToOrderAssumeDeploymentRole` | customer managed policy attached to `aiengineer` | Allows assuming the deployment role and nothing else. Customer managed, not inline: the user's inline policy quota (2,048 bytes in total) is already exceeded. |
 
 Nothing existing is modified. The preflight policy `LSKCashToOrderPreflight` is not touched (see "Cleanup").
 
@@ -57,7 +57,8 @@ On this machine the AWS CLI needs the trust bundle (see `docs/aws/PLANNING.md`):
 Run only with approval. Order matters: detach before delete.
 
 ```bash
-aws iam delete-user-policy --user-name aiengineer --policy-name LSKCashToOrderAssumeDeploymentRole
+aws iam detach-user-policy --user-name aiengineer --policy-arn arn:aws:iam::<account>:policy/LSKCashToOrderAssumeDeploymentRole
+aws iam delete-policy --policy-arn arn:aws:iam::<account>:policy/LSKCashToOrderAssumeDeploymentRole
 aws iam detach-role-policy --role-name lsk-cash-to-order-deployment --policy-arn arn:aws:iam::<account>:policy/LSKCashToOrderDeploymentPolicy
 aws iam detach-role-policy --role-name lsk-cash-to-order-deployment --policy-arn arn:aws:iam::<account>:policy/LSKCashToOrderDeploymentPolicy-Data
 aws iam detach-role-policy --role-name lsk-cash-to-order-deployment --policy-arn arn:aws:iam::<account>:policy/LSKCashToOrderDeploymentPolicy-IAM
