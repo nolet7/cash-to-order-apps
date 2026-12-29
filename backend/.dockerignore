@@ -1,0 +1,11 @@
+.git
+.venv
+volumes
+__pycache__
+.pytest_cache
+*.sqlite3
+tests/
+pytest.ini
+requirements-dev.txt
+Dockerfile
+.dockerignore

@@ -4,8 +4,7 @@ WORKDIR /srv
 RUN useradd --uid 10001 --create-home app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
-COPY app.py storage.py fixtures.py ./
-COPY static/ ./static/
+COPY . ./
 RUN mkdir -p /data && chown -R 10001:10001 /data
 USER app
 EXPOSE 8000

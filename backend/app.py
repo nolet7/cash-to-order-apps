@@ -8,14 +8,14 @@ import asyncio
 import os
 import uuid
 from contextlib import asynccontextmanager
-from pathlib import Path
 from typing import Literal
 
 import httpx
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
+from auth import COOKIE_NAME, SESSION_TTL, Sessions, authenticate
 from storage import Store
 
 KINDS = {"erp", "wms", "tms", "crm", "knowledge", "analytics", "edi", "portal"}
@@ -70,6 +70,15 @@ class CaseStatus(BaseModel):
 class PolicyQuery(BaseModel):
     query: str = Field(min_length=2, max_length=1000)
     role: Literal["customer_service", "commercial_manager", "operations"]
+
+
+class PortalPolicyQuery(BaseModel):
+    query: str = Field(min_length=2, max_length=1000)
+
+
+class LoginInput(BaseModel):
+    email: str = Field(min_length=3, max_length=120)
+    password: str = Field(min_length=1, max_length=200)
 
 
 class RiskInput(BaseModel):
@@ -281,6 +290,10 @@ def create_app(kind: str, db_path: str | None = None) -> FastAPI:
             return store.put("transactions", rec, "edi_received")
 
     elif kind == "portal":
+        sessions = Sessions()
+        cookie_secure = os.getenv("COOKIE_SECURE", "false").lower() == "true"
+        fulfilment_roles = {"operations", "commercial_manager"}
+
         def upstream(name: str) -> str:
             return os.getenv(name.upper() + "_URL", SERVICE_URLS[name]).rstrip("/")
 
@@ -292,12 +305,42 @@ def create_app(kind: str, db_path: str | None = None) -> FastAPI:
             except (httpx.HTTPError, ValueError) as exc:
                 return {"ok": False, "error": type(exc).__name__, "service": service}
 
-        @app.get("/")
-        def portal():
-            return FileResponse(Path(__file__).parent / "static" / "index.html")
+        def current_user(request: Request) -> dict:
+            user = sessions.get(request.cookies.get(COOKIE_NAME))
+            if user is None:
+                raise HTTPException(401, "Sign in required")
+            return user
+
+        def require_role(user: dict, allowed: set[str]) -> None:
+            if user["role"] not in allowed:
+                raise HTTPException(403, "Your role cannot perform this action")
+
+        @app.post("/api/auth/login")
+        def login(payload: LoginInput, response: Response):
+            user = authenticate(payload.email, payload.password)
+            if user is None:
+                raise HTTPException(401, "Invalid email or password")
+            response.set_cookie(COOKIE_NAME, sessions.create(user), max_age=SESSION_TTL,
+                                httponly=True, samesite="strict", secure=cookie_secure)
+            return user
+
+        @app.post("/api/auth/logout")
+        def logout(request: Request, response: Response):
+            sessions.delete(request.cookies.get(COOKIE_NAME))
+            response.delete_cookie(COOKIE_NAME, httponly=True, samesite="strict", secure=cookie_secure)
+            return {"ok": True}
+
+        @app.get("/api/auth/me")
+        def me(user: dict = Depends(current_user)):
+            return user
+
+        @app.get("/api/orders")
+        async def orders(user: dict = Depends(current_user)):
+            async with httpx.AsyncClient(timeout=4.0) as client:
+                return await get_json(client, "erp", "/v1/orders")
 
         @app.get("/api/overview/{order_id}")
-        async def overview(order_id: str):
+        async def overview(order_id: str, user: dict = Depends(current_user)):
             if not order_id.startswith("ORD-") or len(order_id) > 50:
                 raise HTTPException(422, "Invalid order ID")
             async with httpx.AsyncClient(timeout=4.0) as client:
@@ -333,15 +376,20 @@ def create_app(kind: str, db_path: str | None = None) -> FastAPI:
                         "crm": crm, "cases": cases, "edi": edi, "analytics": prediction}
 
         @app.post("/api/knowledge/search")
-        async def portal_knowledge(payload: PolicyQuery):
+        async def portal_knowledge(payload: PortalPolicyQuery, user: dict = Depends(current_user)):
+            # The role comes from the signed-in session, never from the request body.
             async with httpx.AsyncClient(timeout=4.0) as client:
-                response = await client.post(upstream("knowledge") + "/v1/search", json=payload.model_dump())
+                try:
+                    response = await client.post(upstream("knowledge") + "/v1/search",
+                                                 json={"query": payload.query, "role": user["role"]})
+                except httpx.HTTPError:
+                    raise HTTPException(503, "Knowledge service temporarily unavailable")
                 if response.status_code >= 400:
                     raise HTTPException(response.status_code, "Knowledge service error")
                 return response.json()
 
         @app.post("/api/cases")
-        async def portal_case(payload: CaseInput):
+        async def portal_case(payload: CaseInput, user: dict = Depends(current_user)):
             async with httpx.AsyncClient(timeout=4.0) as client:
                 try:
                     resp = await client.post(upstream("crm") + "/v1/cases", json=payload.model_dump())
@@ -352,7 +400,8 @@ def create_app(kind: str, db_path: str | None = None) -> FastAPI:
                 return resp.json()
 
         @app.patch("/api/shipments/{order_id}")
-        async def portal_shipment(order_id: str, payload: ShipmentUpdate):
+        async def portal_shipment(order_id: str, payload: ShipmentUpdate, user: dict = Depends(current_user)):
+            require_role(user, fulfilment_roles)
             async with httpx.AsyncClient(timeout=4.0) as client:
                 try:
                     resp = await client.patch(upstream("tms") + "/v1/shipments/order/" + order_id,
@@ -364,7 +413,8 @@ def create_app(kind: str, db_path: str | None = None) -> FastAPI:
                 return resp.json()
 
         @app.post("/api/warehouse/{order_id}/dispatch")
-        async def portal_dispatch(order_id: str):
+        async def portal_dispatch(order_id: str, user: dict = Depends(current_user)):
+            require_role(user, fulfilment_roles)
             async with httpx.AsyncClient(timeout=4.0) as client:
                 try:
                     resp = await client.post(upstream("wms") + "/v1/warehouse/orders/" + order_id + "/dispatch")
