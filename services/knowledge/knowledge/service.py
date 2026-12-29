@@ -8,7 +8,8 @@ Access is decided by the document's allowed roles, and the search query filters 
 document the caller cannot read never reaches the ranking step. A document the caller cannot read reports as not
 found, so its existence is not revealed.
 """
-from datetime import datetime, timezone
+import hashlib
+from datetime import date, datetime, timezone
 from typing import Any
 
 from sqlalchemy import String, and_, bindparam, func, or_, select, text
@@ -21,6 +22,11 @@ from knowledge.models import Document, DocumentVersion, QueryLog
 
 MAX_TOP_K = 10
 SEARCH_METHOD = "postgres_full_text"
+MAX_ORIGINAL_BYTES = 5 * 1024 * 1024
+ORIGINAL_TYPES = {
+    "application/pdf": "pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+}
 
 
 class DomainError(Exception):
@@ -54,12 +60,16 @@ async def _document(session: AsyncSession, tenant_id: str, document_id: str) -> 
 
 
 async def create_document(session: AsyncSession, *, tenant_id: str, document_id: str, title: str, kind: str, version: str = "1.0",
-                          allowed_roles: list[str], content: str, actor: str, status: str = "draft") -> Document:
+                          allowed_roles: list[str], content: str, actor: str, status: str = "draft", department: str = "General",
+                          effective_from: date | None = None, effective_until: date | None = None) -> Document:
     if await _document(session, tenant_id, document_id) is not None:
         raise DomainError(409, "document_exists", "A document with this ID already exists")
+    if effective_from and effective_until and effective_until < effective_from:
+        raise DomainError(422, "invalid_period", "effective_until is before effective_from")
     now = _now()
     document = Document(id=document_id, tenant_id=tenant_id, title=title, kind=kind, version=version,
-                        allowed_roles=sorted(set(allowed_roles)), content=content, status=status, updated_by=actor, updated_at=now)
+                        allowed_roles=sorted(set(allowed_roles)), content=content, status=status, updated_by=actor, updated_at=now,
+                        department=department, effective_from=effective_from, effective_until=effective_until)
     session.add(document)
     session.add(DocumentVersion(tenant_id=tenant_id, document_id=document_id, version=version, content=content, changed_by=actor, changed_at=now))
     await session.flush()
@@ -106,9 +116,77 @@ async def _transition(session: AsyncSession, *, tenant_id: str, document_id: str
     return document
 
 
+async def submit_document(session: AsyncSession, *, tenant_id: str, document_id: str, actor: str) -> Document:
+    document = await _transition(session, tenant_id=tenant_id, document_id=document_id, allowed_from=("draft",), to="pending_approval",
+                                 actor=actor, event_type="document.submitted")
+    document.approval_requested_by = actor
+    await session.flush()
+    return document
+
+
 async def publish_document(session: AsyncSession, *, tenant_id: str, document_id: str, actor: str) -> Document:
-    return await _transition(session, tenant_id=tenant_id, document_id=document_id, allowed_from=("draft",), to="published",
-                             actor=actor, event_type="document.published")
+    document = await _document(session, tenant_id, document_id)
+    if document is None:
+        raise DomainError(404, "document_not_found", "Document not found")
+    if document.status == "pending_approval" and document.approval_requested_by == actor:
+        raise DomainError(403, "segregation_of_duties", "The person who submitted a document cannot approve it")
+    if document.status == "pending_approval":
+        document.approved_by = actor
+        document.approved_at = _now()
+    return await _transition(session, tenant_id=tenant_id, document_id=document_id, allowed_from=("draft", "pending_approval"),
+                             to="published", actor=actor, event_type="document.published")
+
+
+async def supersede_document(session: AsyncSession, *, tenant_id: str, document_id: str, successor_id: str, actor: str) -> Document:
+    """The old document is archived and points at its successor. Its effective end is no later than today."""
+    if document_id == successor_id:
+        raise DomainError(422, "self_supersede", "A document cannot supersede itself")
+    old = await _document(session, tenant_id, document_id)
+    successor = await _document(session, tenant_id, successor_id)
+    if old is None or successor is None:
+        raise DomainError(404, "document_not_found", "Document not found")
+    if successor.status != "published":
+        raise DomainError(409, "successor_not_published", "The successor must be published first")
+    if old.status not in ("published", "archived"):
+        raise DomainError(409, "invalid_transition", f"A {old.status} document cannot be superseded")
+    today = _now().date()
+    old.superseded_by = successor_id
+    old.status = "archived"
+    old.effective_until = today if old.effective_until is None or old.effective_until > today else old.effective_until
+    old.updated_by = actor
+    old.updated_at = _now()
+    await session.flush()
+    _event(session, tenant_id, "document.archived", old)
+    await session.flush()
+    return old
+
+
+async def attach_original(session: AsyncSession, *, tenant_id: str, document_id: str, filename: str, content_type: str,
+                          content: bytes, actor: str) -> Document:
+    document = await _document(session, tenant_id, document_id)
+    if document is None:
+        raise DomainError(404, "document_not_found", "Document not found")
+    if document.status == "archived":
+        raise DomainError(409, "document_archived", "An archived document cannot take a new original file")
+    if content_type not in ORIGINAL_TYPES:
+        raise DomainError(422, "unsupported_type", "Original files must be PDF or DOCX")
+    if not content:
+        raise DomainError(422, "empty_file", "The file is empty")
+    if len(content) > MAX_ORIGINAL_BYTES:
+        raise DomainError(422, "file_too_large", "Original files are limited to 5 MB")
+    if content_type == "application/pdf" and not content.startswith(b"%PDF"):
+        raise DomainError(422, "type_mismatch", "The file does not start with a PDF header")
+    if content_type.endswith("document") and not content.startswith(b"PK"):
+        raise DomainError(422, "type_mismatch", "The file is not a DOCX package")
+    document.original_filename = filename
+    document.original_content_type = content_type
+    document.original_size = len(content)
+    document.original_sha256 = hashlib.sha256(content).hexdigest()
+    document.original_bytes = content
+    document.updated_by = actor
+    document.updated_at = _now()
+    await session.flush()
+    return document
 
 
 async def archive_document(session: AsyncSession, *, tenant_id: str, document_id: str, actor: str) -> Document:
@@ -117,7 +195,8 @@ async def archive_document(session: AsyncSession, *, tenant_id: str, document_id
 
 
 async def list_documents(session: AsyncSession, *, tenant_id: str, roles: frozenset[str], curator: bool, kind: str | None,
-                         status: str | None, q: str | None, page: int, page_size: int) -> tuple[list[Document], int]:
+                         status: str | None, q: str | None, page: int, page_size: int, department: str | None = None,
+                         effective: str | None = None) -> tuple[list[Document], int]:
     conditions: list[Any] = [Document.tenant_id == tenant_id]
     if not curator:
         conditions.append(Document.status == "published")
@@ -126,6 +205,13 @@ async def list_documents(session: AsyncSession, *, tenant_id: str, roles: frozen
         conditions.append(Document.status == status)
     if kind:
         conditions.append(Document.kind == kind)
+    if department:
+        conditions.append(Document.department == department)
+    today = _now().date()
+    if effective == "current":
+        conditions.append(or_(Document.effective_until.is_(None), Document.effective_until >= today))
+    elif effective == "expired":
+        conditions.append(and_(Document.effective_until.is_not(None), Document.effective_until < today))
     if q:
         pattern = f"%{q.strip()}%"
         conditions.append(or_(Document.id.ilike(pattern), Document.title.ilike(pattern)))
@@ -147,6 +233,40 @@ async def read_document(session: AsyncSession, *, tenant_id: str, roles: frozens
     versions = list((await session.execute(select(DocumentVersion).where(DocumentVersion.document_id == document_id)
                                            .order_by(DocumentVersion.id))).scalars())
     return document, versions
+
+
+async def changes_since(session: AsyncSession, *, tenant_id: str, roles: frozenset[str], curator: bool, since: datetime,
+                        after: str | None, limit: int) -> tuple[list[Document], str | None]:
+    """Incremental sync: documents changed at or after ``since``, ordered by (updated_at, id). Pass the returned cursor back
+    to continue. Non-curators see published documents they may read, as they do in every other listing."""
+    conditions: list[Any] = [Document.tenant_id == tenant_id, Document.updated_at >= since]
+    if not curator:
+        conditions.append(Document.status == "published")
+        conditions.append(visible_to(roles))
+    if after:
+        cursor_at, _, cursor_id = after.partition("|")
+        cursor_time = datetime.fromisoformat(cursor_at)
+        conditions.append(or_(Document.updated_at > cursor_time, and_(Document.updated_at == cursor_time, Document.id > cursor_id)))
+    rows = (await session.execute(select(Document).where(and_(*conditions)).order_by(Document.updated_at, Document.id).limit(limit + 1))).scalars().all()
+    page = list(rows[:limit])
+    next_cursor = f"{page[-1].updated_at.isoformat()}|{page[-1].id}" if len(rows) > limit and page else None
+    return page, next_cursor
+
+
+async def libraries(session: AsyncSession, *, tenant_id: str, roles: frozenset[str], curator: bool) -> list[dict[str, Any]]:
+    """Departmental libraries with document counts. Non-curators count only what they may read."""
+    conditions: list[Any] = [Document.tenant_id == tenant_id]
+    if not curator:
+        conditions.append(Document.status == "published")
+        conditions.append(visible_to(roles))
+    rows = (await session.execute(select(Document.department, Document.kind, func.count()).where(and_(*conditions))
+                                  .group_by(Document.department, Document.kind).order_by(Document.department, Document.kind))).all()
+    by_department: dict[str, dict[str, Any]] = {}
+    for department, kind, count in rows:
+        entry = by_department.setdefault(department, {"department": department, "documents": 0, "folders": {}})
+        entry["documents"] += int(count)
+        entry["folders"][kind] = int(count)
+    return list(by_department.values())
 
 
 SEARCH_SQL = text(

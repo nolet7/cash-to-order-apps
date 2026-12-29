@@ -8,7 +8,11 @@ for the lab, not company policy.
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
+import hashlib
+
+from knowledge.corpus import corpus
 from knowledge.models import Document
+from knowledge.originals import DOCX_TYPE, make_docx, make_pdf
 from knowledge.service import create_document
 
 GOLDEN = (
@@ -78,4 +82,26 @@ async def seed_knowledge(session: AsyncSession, tenant_id: str) -> dict[str, int
         await create_document(session, tenant_id=tenant_id, document_id=document_id, title=title, kind=kind, version=version,
                               allowed_roles=roles, content=content, actor="seed", status="published")
         added += 1
-    return {"documents_added": added, "documents_total": len(GOLDEN) + len(GENERATED)}
+    documents = corpus()
+    for item in documents:
+        if item["id"] in existing:
+            continue
+        document = await create_document(
+            session, tenant_id=tenant_id, document_id=item["id"], title=item["title"], kind=item["kind"], version=item["version"],
+            allowed_roles=item["roles"], content=item["content"], actor="seed", status=item["status"], department=item["department"],
+            effective_from=item["effective_from"], effective_until=item["effective_until"],
+        )
+        document.superseded_by = item.get("superseded_by")
+        # Originals alternate between PDF and DOCX so both storage paths are exercised by the seed data.
+        if added % 2:
+            payload, content_type, extension = make_docx(item["title"], item["content"]), DOCX_TYPE, "docx"
+        else:
+            payload, content_type, extension = make_pdf(item["title"], item["content"]), "application/pdf", "pdf"
+        document.original_filename = f"{item['id'].lower()}.{extension}"
+        document.original_content_type = content_type
+        document.original_size = len(payload)
+        document.original_sha256 = hashlib.sha256(payload).hexdigest()
+        document.original_bytes = payload
+        await session.flush()
+        added += 1
+    return {"documents_added": added, "documents_total": len(GOLDEN) + len(GENERATED) + len(documents)}

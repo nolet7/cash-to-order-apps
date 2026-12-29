@@ -4,6 +4,7 @@ Search and document reads are limited to published documents the caller's roles 
 (knowledge_administrator) can list every state and revise documents for maintenance, but search answers are still
 limited to what the curator's own roles may read.
 """
+from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -35,6 +36,9 @@ class DocumentIn(BaseModel):
     kind: KIND
     allowed_roles: list[ROLE_NAME] = Field(min_length=1, max_length=20)
     content: str = Field(min_length=20, max_length=20_000)
+    department: str = Field(default="General", min_length=2, max_length=60)
+    effective_from: date | None = None
+    effective_until: date | None = None
 
 
 class DocumentRevision(BaseModel):
@@ -72,7 +76,9 @@ def _roles(principal: Principal) -> frozenset[str]:
 
 def _document_out(doc: Document) -> dict:
     return {"id": doc.id, "title": doc.title, "kind": doc.kind, "version": doc.version, "allowed_roles": list(doc.allowed_roles),
-            "status": doc.status, "updated_by": doc.updated_by, "updated_at": doc.updated_at}
+            "status": doc.status, "updated_by": doc.updated_by, "updated_at": doc.updated_at, "department": doc.department,
+            "effective_from": doc.effective_from, "effective_until": doc.effective_until, "superseded_by": doc.superseded_by,
+            "has_original": doc.original_bytes is not None}
 
 
 def _fail(error: service.DomainError) -> HTTPException:
@@ -90,13 +96,15 @@ async def _write(request: Request, action):
 @router.get("/documents")
 async def list_documents(session: SessionDep, principal: Annotated[Principal, Depends(require_roles(*SEARCH_ROLES))],
                          kind: KIND | None = None,
-                         status: Literal["draft", "published", "archived"] | None = None,
+                         status: Literal["draft", "pending_approval", "published", "archived"] | None = None,
+                         department: str | None = Query(default=None, max_length=60),
+                         effective: Literal["current", "expired"] | None = None,
                          q: str | None = Query(default=None, max_length=80),
                          page: PageNumber = 1, page_size: PageSize = 25) -> dict:
     roles = _roles(principal)
     rows, total = await service.list_documents(session, tenant_id=principal.tenant_id, roles=roles,
                                                curator=bool(roles & set(CURATOR_ROLES)), kind=kind, status=status, q=q,
-                                               page=page, page_size=page_size)
+                                               page=page, page_size=page_size, department=department, effective=effective)
     return {"items": [_document_out(d) for d in rows], "total": total, "page": page, "page_size": page_size}
 
 
@@ -116,7 +124,9 @@ async def read_document(document_id: str, session: SessionDep, principal: Annota
 async def create_document(payload: DocumentIn, request: Request, principal: Annotated[Principal, Depends(require_roles(*CURATOR_ROLES))]) -> dict:
     async def action(session):
         doc = await service.create_document(session, tenant_id=principal.tenant_id, document_id=payload.id, title=payload.title,
-                                            kind=payload.kind, allowed_roles=payload.allowed_roles, content=payload.content, actor=_actor(principal))
+                                            kind=payload.kind, allowed_roles=payload.allowed_roles, content=payload.content, actor=_actor(principal),
+                                            department=payload.department, effective_from=payload.effective_from,
+                                            effective_until=payload.effective_until)
         return _document_out(doc)
     return await _write(request, action)
 
