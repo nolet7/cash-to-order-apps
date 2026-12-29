@@ -46,12 +46,13 @@ Limits of the full profile:
 - The full profile is seeded only into an empty database. An existing light database is not converted.
 - Generated order history is the shared synthetic universe. Golden records keep their identifiers.
 
-## Scenarios (section 15): partly seeded
+## Scenarios (section 15): fourteen of sixteen present
 
-Sixteen scenarios are catalogued in `SCENARIOS.md`. Seeded now: order fulfilment, delayed shipment, late payment,
-expired contract, restricted policy, and compensation requests. Manual only: inventory shortage, partial fulfilment,
-damaged shipment, incorrect invoice, duplicate EDI order, rejected compensation, returned goods. Not yet: missing shipment
-information and deliberate cross-system conflicts.
+Sixteen scenarios are catalogued in `SCENARIOS.md`. Seeded: order fulfilment, delayed shipment, late payment, compensation
+requests, expired contract and restricted policy. Created by `scripts/demo_scenarios.py` through the applications' own APIs:
+inventory shortage, partial fulfilment, backorder, damaged shipment, incorrect invoice, duplicate purchase order, rejected
+compensation and returned goods. Documented: the conflict between the ERP and the WMS for `ORD-10245`. Not yet: missing
+shipment information, because the TMS always generates a tracking number.
 
 ## Functional limitations
 

@@ -15,21 +15,24 @@ seed defects. None are seeded yet.
 | # | Scenario | Status | Where it lives | Reproduce or verify |
 |---|---|---|---|---|
 | 1 | Successful order fulfilment | Seeded | ERP `ORD-10245` confirmed and invoiced (`INV-30045`); WMS `ORD-10245` dispatched; TMS `SHP-45001` | `GET /v2/sales-orders/ORD-10245` (ERP); `GET /v2/fulfilment-orders/ORD-10245` (WMS) |
-| 2 | Delayed shipment | Seeded | TMS `SHP-45001` status `delayed`, tracking `DF-90001` | `GET /v2/shipments/SHP-45001/exceptions` and `/tracking` (TMS) |
-| 3 | Inventory shortage | Manual | WMS reports a shortage when available stock is below the SKU's reorder point, and suggests a replenishment task. No shortage is seeded (0 today). | Reorder points have no API yet. Set `reorder_point` on a test SKU in the WMS database (development only), then read `GET /v2/dashboard` and `GET /v2/replenishment/suggestions`. |
-| 4 | Partial fulfilment | Manual | ERP fulfilment endpoint records cumulative shipped quantities and moves the order to `partially_fulfilled`. | `POST /v2/sales-orders/{id}/fulfilment` with a quantity below the ordered quantity. |
-| 5 | Backordered products | Manual, with a caveat | ERP `GET /v2/backorders` lists unshipped remainders of confirmed or partly fulfilled orders (23 today). The list does not yet distinguish stock shortage from ordinary open lines. | Read the list. A stock-caused backorder needs a shortage reason, which is not yet recorded. |
-| 6 | Damaged shipment | Manual | TMS exception type `damaged_shipment` on a shipment; WMS damage report for stock. | `POST /v2/shipments/{id}/exceptions` with `exception_type: damaged_shipment`, then resolve it. |
-| 7 | Incorrect invoice | Manual | ERP credit note against the invoice, then a corrected invoice. One credit note is seeded. | `POST /v2/invoices/{id}/credit-notes` (finance approver), then `POST /v2/invoices` for the corrected amount. |
-| 8 | Late payment | Seeded | ERP AR aging shows open balances past due (total outstanding 93,433.81 as of 2026-12-28). | `GET /v2/reports/ar-aging?as_of=2026-12-28` |
-| 9 | Duplicate EDI purchase order | Manual | EDI detects duplicates by partner and control number. No duplicate is seeded (0 dead letters). | `POST /v2/inbound` with the same interchange twice; the second is recorded as a duplicate. |
-| 10 | Customer compensation request | Seeded | CRM compensation requests exist (2). | `GET /v2/compensation-requests` (CRM); or raise one from a case with `POST /v2/cases/{id}/compensation-requests`. |
-| 11 | Rejected compensation request | Manual | CRM commercial manager rejects a request. | `POST /v2/compensation-requests/{id}/reject` as `commercial_manager`. |
-| 12 | Expired customer contract | Seeded | Knowledge `KB-CON-06` (expired pilot) and the superseded versions; each has an end date in the past. | `GET /v2/documents?effective=expired` (Knowledge). |
-| 13 | Restricted policy document | Seeded | Knowledge `KB-FAM-*` readable only by finance approvers and administrators. | Sign in as a sales representative; the document does not appear, and its permissions endpoint returns not found. |
-| 14 | Returned goods | Manual | WMS return received as restock or damage. No return is seeded (0 today). | `POST /v2/returns`. |
-| 15 | Missing shipment information | Not yet | A shipment without a tracking number is not seeded (0 today). The TMS does not yet refuse a shipment created without one. | Add a shipment-with-no-tracking case to the seed. |
-| 16 | Conflicting records between business systems | Not yet | No deliberate conflict is seeded. Each application records its own view of an order (for example, a shipped quantity in WMS that the ERP has not recorded). | Add documented conflicts to the seed, kept separate from defects. |
+| 2 | Delayed shipment | Seeded | TMS `SHP-45001` status `delayed`, carrier mechanical failure, tracking `DF-90001`; exception history backfilled | `GET /v2/shipments/SHP-45001/exceptions` and `/tracking` (TMS) |
+| 3 | Inventory shortage | Created by script | WMS `FG-DEXTROSE-25` at `WH-TX-02` reduced below its reorder point; listed on the dashboard | `scripts/demo_scenarios.py` step 3; `GET /v2/dashboard` (WMS) |
+| 4 | Partial fulfilment | Created by script | ERP `ORD-10246` shipped 100 of 200 on line 1; status `partially_fulfilled` | Step 4; `GET /v2/sales-orders/ORD-10246` (ERP) |
+| 5 | Backordered products | Created by script | The unshipped remainder of `ORD-10246` is in the backorder list (100 units). The list does not yet record a stock reason. | Step 4; `GET /v2/backorders` (ERP) |
+| 6 | Damaged shipment | Created by script | TMS `SHP-45002` has an open `damaged_shipment` exception | Step 6; `GET /v2/shipments/SHP-45002/exceptions` (TMS) |
+| 7 | Incorrect invoice | Created by script | ERP `INV-30051` corrected by credit note `CN-5002` for 25.00 | Step 7; `GET /v2/credit-notes` (ERP) |
+| 8 | Late payment | Seeded | ERP AR aging shows balances past due (68,380.11 over 90 days in the light seed, as of 2026-12-28) | `GET /v2/reports/ar-aging?as_of=2026-12-28` (ERP) |
+| 9 | Duplicate EDI purchase order | Created by script | The 850 `EDI-850-1001` was resent; the second copy is recorded as `duplicate` | Step 9; `GET /v2/transactions` (EDI) |
+| 10 | Customer compensation request | Seeded | CRM compensation requests exist (2 in the light seed) | `GET /v2/compensation-requests` (CRM) |
+| 11 | Rejected compensation request | Created by script | `COMP-9100` raised by a customer service representative and rejected by a commercial manager | Step 11; `GET /v2/compensation-requests/COMP-9100` (CRM) |
+| 12 | Expired customer contract | Seeded | Knowledge `KB-CON-06` (expired pilot) and the superseded versions; each has an end date in the past | `GET /v2/documents?effective=expired` (Knowledge) |
+| 13 | Restricted policy document | Seeded | Knowledge `KB-FAM-*` readable only by finance approvers and administrators | Sign in as a sales representative; the document does not appear, and its permissions endpoint returns not found. |
+| 14 | Returned goods | Created by script | WMS return `RET-1`, 5 units of `SUGAR-IND-50` restocked against `ORD-10245` | Step 14; `GET /v2/returns` (WMS) |
+| 15 | Missing shipment information | Not yet | The TMS generates a tracking number for every shipment, so a shipment without one cannot be created through the API. The database requires the field. | Needs a seed-level record and an API decision. |
+| 16 | Conflicting records between business systems | Documented, present | `ORD-10245` is `confirmed` in the ERP while the WMS shows it `dispatched` and the TMS shows its shipment `delayed`. Each application records only its own view, by design; no synchronisation exists to reconcile them. This is documented here and is not a seed defect. | `GET /v2/sales-orders/ORD-10245` (ERP) against `GET /v2/fulfilment-orders/ORD-10245` (WMS) |
+
+The run record for scenarios 3, 4, 6, 7, 9, 11 and 14 is in `SCENARIO_RUN.json`. The script is `scripts/demo_scenarios.py`.
+It was run once against the light stack; running it again creates further records.
 
 ## Scenario details for the mandatory customer inquiry (section 14)
 
