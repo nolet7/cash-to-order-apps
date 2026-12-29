@@ -48,7 +48,13 @@ variable "alert_emails" {
 
 variable "monthly_budget_usd" {
   type    = number
-  default = 400
+  default = 75
+}
+
+variable "availability_zones" {
+  description = "Explicit zones for the development VPC (avoids ec2:DescribeAvailabilityZones)."
+  type        = list(string)
+  default     = ["us-east-1a", "us-east-1b"]
 }
 
 variable "node_instance_types" {
@@ -63,7 +69,7 @@ variable "node_desired" {
 
 variable "rds_instance_class" {
   type    = string
-  default = "db.t4g.medium"
+  default = "db.t4g.small"
 }
 
 variable "rds_multi_az" {
@@ -108,11 +114,12 @@ module "kms" {
 }
 
 module "network" {
-  source   = "../../modules/networking"
-  name     = local.name
-  nat_mode = "single"
-  az_count = 2
-  tags     = local.tags
+  source             = "../../modules/networking"
+  name               = local.name
+  nat_mode           = "single"
+  az_count           = 2
+  availability_zones = var.availability_zones
+  tags               = local.tags
 }
 
 module "ecr" {

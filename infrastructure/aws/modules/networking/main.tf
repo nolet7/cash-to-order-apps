@@ -31,12 +31,19 @@ variable "tags" {
   default = {}
 }
 
+variable "availability_zones" {
+  description = "Explicit zone names. When empty, the first az_count available zones are looked up (needs ec2:DescribeAvailabilityZones)."
+  type        = list(string)
+  default     = []
+}
+
 data "aws_availability_zones" "available" {
+  count = length(var.availability_zones) == 0 ? 1 : 0
   state = "available"
 }
 
 locals {
-  azs             = slice(data.aws_availability_zones.available.names, 0, var.az_count)
+  azs             = length(var.availability_zones) > 0 ? var.availability_zones : slice(data.aws_availability_zones.available[0].names, 0, var.az_count)
   public_subnets  = [for i in range(var.az_count) : cidrsubnet(var.cidr, 8, i)]
   private_subnets = [for i in range(var.az_count) : cidrsubnet(var.cidr, 8, i + 10)]
   nat_count       = var.nat_mode == "per_az" ? var.az_count : (var.nat_mode == "single" ? 1 : 0)
