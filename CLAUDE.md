@@ -71,7 +71,7 @@ Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
 
 ## Cloud deployment (AWS and GCP branches)
 
-Approved domains: AWS `rtellus-maint.com` (EKS, us-east-1) and GCP `tech-reliant.com` (GKE, us-central1). Hostnames are
+Approved domains: AWS `rtellus-maint.com` (EKS, us-east-2) and GCP `tech-reliant.com` (GKE, us-central1). Hostnames are
 `erp|wms|tms|crm|knowledge|analytics|edi` under each domain. Each application has its own HTTPS endpoint, and the
 frontend and API share one host with relative API paths.
 

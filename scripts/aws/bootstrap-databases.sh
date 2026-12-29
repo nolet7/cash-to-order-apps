@@ -9,7 +9,7 @@ set -euo pipefail
 env_name="${1:?usage: bootstrap-databases.sh <development|production>}"
 root="infrastructure/aws/environments/${env_name}"
 [[ -f "${root}/outputs.json" ]] || { echo "apply first (no outputs)" >&2; exit 1; }
-: "${LSK_AWS_REGION:=us-east-1}"
+: "${LSK_AWS_REGION:=us-east-2}"
 
 host="$(jq -r '.rds_address.value' "${root}/outputs.json")"
 # Secret names are stable; ARNs carry a random suffix, so the name is used here.

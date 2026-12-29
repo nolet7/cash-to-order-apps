@@ -1,7 +1,7 @@
 # AWS overlay shared by all seven applications. Values that must be real (certificate ARN, ECR repository, VPC CIDR,
 # hostnames) are filled by scripts/aws/render-values.sh from Terraform outputs. Placeholders here are obvious on purpose.
 image:
-  repository: "ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/lsk/APPLICATION"
+  repository: "ACCOUNT_ID.dkr.ecr.us-east-2.amazonaws.com/lsk/APPLICATION"
   pullPolicy: IfNotPresent
 
 ingress:

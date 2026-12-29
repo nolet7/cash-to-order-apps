@@ -1,4 +1,4 @@
-# Cloud architecture: AWS (rtellus-maint.com, Amazon EKS, us-east-1)
+# Cloud architecture: AWS (rtellus-maint.com, Amazon EKS, us-east-2)
 
 This branch deploys the seven independent applications as a simulated enterprise customer environment. It contains no
 integration platform, no API gateway for cross-application calls, no AI components and no shared single sign-on.

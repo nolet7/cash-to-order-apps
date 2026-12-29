@@ -4,7 +4,7 @@
 set -euo pipefail
 
 : "${LSK_AWS_ACCOUNT_ID:?Set LSK_AWS_ACCOUNT_ID to the approved AWS account ID}"
-: "${LSK_AWS_REGION:=us-east-1}"
+: "${LSK_AWS_REGION:=us-east-2}"
 
 require() {
   command -v "$1" >/dev/null 2>&1 || { echo "missing tool: $1" >&2; exit 1; }
@@ -24,8 +24,8 @@ fi
 echo "ok account: $account (approved)"
 echo "ok region: $LSK_AWS_REGION"
 
-if [[ "${LSK_AWS_REGION}" != "us-east-1" ]]; then
-  echo "note: default region is us-east-1; confirm $LSK_AWS_REGION is intended (the ACM certificate must be in the same region as the load balancer)"
+if [[ "${LSK_AWS_REGION}" != "us-east-2" ]]; then
+  echo "note: default region is us-east-2; confirm $LSK_AWS_REGION is intended (the ACM certificate must be in the same region as the load balancer)"
 fi
 
 terraform version | head -1

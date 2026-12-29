@@ -1,4 +1,4 @@
-# Cloud cost estimate: AWS (us-east-1)
+# Cloud cost estimate: AWS (us-east-2)
 
 Document date: 2026-12-29. These are estimates from published list prices as known to the author. They are not live quotes.
 **Verify every line in the AWS Pricing Calculator before approving a deployment.** Prices, free tiers and regional rates

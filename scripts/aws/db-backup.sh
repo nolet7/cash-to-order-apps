@@ -6,7 +6,7 @@ set -euo pipefail
 
 env_name="${1:?usage: db-backup.sh <development|production> <label>}"
 label="${2:?a short label, for example before-release-1.2}"
-: "${LSK_AWS_REGION:=us-east-1}"
+: "${LSK_AWS_REGION:=us-east-2}"
 instance="lsk-${env_name}-pg"
 snapshot="lsk-${env_name}-${label}-$(date -u +%Y%m%d%H%M)"
 

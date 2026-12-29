@@ -7,7 +7,7 @@ steps are ordered so that approval happens after a reviewed plan and cost estima
 
 - Terraform 1.10 or later, Helm 3.18, kubectl, AWS CLI v2, Docker and jq. On Windows use Git Bash, or run the PowerShell
   preflight for tool checks.
-- An approved AWS account. Export `LSK_AWS_ACCOUNT_ID` and `LSK_AWS_REGION` (default `us-east-1`).
+- An approved AWS account. Export `LSK_AWS_ACCOUNT_ID` and `LSK_AWS_REGION` (default `us-east-2`).
 - Run `scripts/aws/preflight.sh`. It stops if the active account is not the approved one.
 
 ## 1. Bootstrap remote state (once per account)
@@ -50,7 +50,7 @@ plain output.
 ## 5. Cluster add-ons
 
 ```bash
-aws eks update-kubeconfig --name lsk-development --region us-east-1
+aws eks update-kubeconfig --name lsk-development --region us-east-2
 LSK_CLUSTER=lsk-development LSK_VPC_ID=<vpc-id> scripts/aws/platform-addons.sh
 ```
 

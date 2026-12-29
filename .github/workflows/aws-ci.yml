@@ -109,14 +109,14 @@ jobs:
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
-          aws-region: us-east-1
+          aws-region: us-east-2
       - name: Plan (no apply)
         working-directory: infrastructure/aws/environments/development
         env:
           TF_VAR_admin_cidrs: ${{ vars.ADMIN_CIDRS }}
           TF_VAR_alert_emails: ${{ vars.ALERT_EMAILS }}
         run: |
-          terraform init -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" -backend-config="key=aws/development/terraform.tfstate" -backend-config="region=us-east-1" -input=false
+          terraform init -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" -backend-config="key=aws/development/terraform.tfstate" -backend-config="region=us-east-2" -input=false
           terraform plan -input=false -out=tfplan.binary
           terraform show -no-color tfplan.binary > tfplan.txt
       - uses: actions/upload-artifact@v4

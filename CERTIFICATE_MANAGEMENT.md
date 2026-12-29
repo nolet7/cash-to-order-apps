@@ -5,7 +5,7 @@
 - One ACM certificate (public, RSA not used: ECDSA P-256) listing the seven exact hostnames under rtellus-maint.com:
   `erp`, `wms`, `tms`, `crm`, `knowledge`, `analytics`, `edi`. A wildcard is not used (it would also cover reserved
   subdomains, which the module refuses by validation).
-- The certificate is requested in the environment's region (us-east-1 by default), the same region as the Application
+- The certificate is requested in the environment's region (us-east-2 by default), the same region as the Application
   Load Balancer. ACM certificates used by an ALB must be in that region.
 - Validation is by DNS. The validation CNAMEs come from Terraform output `certificate_validation_records`.
 

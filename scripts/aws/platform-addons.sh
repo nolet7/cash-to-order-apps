@@ -6,7 +6,7 @@ set -euo pipefail
 
 : "${LSK_CLUSTER:?cluster name required}"
 : "${LSK_VPC_ID:?VPC id required}"
-: "${LSK_AWS_REGION:=us-east-1}"
+: "${LSK_AWS_REGION:=us-east-2}"
 
 helm repo add eks https://aws.github.io/eks-charts --force-update
 helm repo add external-secrets https://charts.external-secrets.io --force-update

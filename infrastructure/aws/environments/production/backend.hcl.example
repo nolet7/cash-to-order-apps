@@ -2,6 +2,6 @@
 # terraform init -backend-config=backend.hcl
 bucket       = "lsk-tfstate-REPLACE-ACCOUNT"
 key          = "aws/production/terraform.tfstate"
-region       = "us-east-1"
+region       = "us-east-2"
 use_lockfile = true
 encrypt      = true

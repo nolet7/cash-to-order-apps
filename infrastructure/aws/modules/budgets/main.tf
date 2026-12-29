@@ -25,12 +25,27 @@ variable "alert_emails" {
   }
 }
 
+# Counts only resources carrying these cost allocation tags, so other workloads in the same account are excluded.
+# The tags must be activated as cost allocation tags in Billing before AWS reports cost for them.
+variable "cost_filter_tags" {
+  type    = map(string)
+  default = {}
+}
+
 resource "aws_budgets_budget" "monthly" {
   name         = "${var.name}-monthly"
   budget_type  = "COST"
   limit_amount = tostring(var.monthly_limit_usd)
   limit_unit   = "USD"
   time_unit    = "MONTHLY"
+
+  dynamic "cost_filter" {
+    for_each = length(var.cost_filter_tags) > 0 ? [1] : []
+    content {
+      name   = "TagKeyValue"
+      values = [for k, v in var.cost_filter_tags : format("user:%s$%s", k, v)]
+    }
+  }
 
   dynamic "notification" {
     for_each = var.alert_thresholds_usd

@@ -24,7 +24,7 @@ for app in erp wms tms crm knowledge analytics edi; do
   repo="$(require_json ".ecr_repositories.value.${app}")"
   hostname="$(require_json ".application_hostnames.value.${app}")"
   secret_key="lsk-${env_name}/${app}/runtime"
-  sed -e "s#ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/lsk/APPLICATION#${repo}#" \
+  sed -e "s#ACCOUNT_ID.dkr.ecr.us-east-2.amazonaws.com/lsk/APPLICATION#${repo}#" \
       -e "s#CERTIFICATE_ARN#${cert_arn}#" \
       -e "s#lsk-development/APPLICATION/runtime#${secret_key}#" \
       deployment/aws/values/common.yaml > "${out}/${app}.common.yaml"

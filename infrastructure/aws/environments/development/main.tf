@@ -25,7 +25,7 @@ provider "aws" {
 
 variable "region" {
   type    = string
-  default = "us-east-1"
+  default = "us-east-2"
 }
 
 variable "environment" {
@@ -60,7 +60,7 @@ variable "expected_account_id" {
 variable "availability_zones" {
   description = "Explicit zones for the development VPC (avoids ec2:DescribeAvailabilityZones)."
   type        = list(string)
-  default     = ["us-east-1a", "us-east-1b"]
+  default     = ["us-east-2a", "us-east-2b"]
 }
 
 variable "node_instance_types" {
@@ -83,9 +83,24 @@ variable "rds_multi_az" {
   default = false
 }
 
+# Development only: off so the 72-hour environment can be destroyed in one approved step. A final snapshot is still taken.
 variable "deletion_protection" {
   type    = bool
-  default = true
+  default = false
+}
+
+variable "backup_retention_days" {
+  description = "Automated backup retention for the development database. One day keeps point-in-time recovery for the test window."
+  type        = number
+  default     = 1
+}
+
+variable "budget_cost_filter_tags" {
+  description = "Cost allocation tags (key = value) the budget counts. Must be activated in Billing before the budget reports cost."
+  type        = map(string)
+  default = {
+    project = "lsk"
+  }
 }
 
 locals {
@@ -142,7 +157,7 @@ module "eks" {
   public_api_cidrs    = var.admin_cidrs
   node_instance_types = var.node_instance_types
   node_desired        = var.node_desired
-  node_min            = 1
+  node_min            = 2
   node_max            = 4
   kms_key_arn         = module.kms.key_arn
   tags                = local.tags
@@ -158,6 +173,7 @@ module "rds" {
   instance_class             = var.rds_instance_class
   multi_az                   = var.rds_multi_az
   deletion_protection        = var.deletion_protection
+  backup_retention_days      = var.backup_retention_days
   tags                       = local.tags
 }
 
@@ -209,6 +225,7 @@ module "budgets" {
   name              = local.name
   monthly_limit_usd = var.monthly_budget_usd
   alert_emails      = var.alert_emails
+  cost_filter_tags  = var.budget_cost_filter_tags
 }
 
 module "dns" {

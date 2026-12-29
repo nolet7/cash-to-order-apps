@@ -3,7 +3,7 @@
 $ErrorActionPreference = "Stop"
 
 if (-not $env:LSK_AWS_ACCOUNT_ID) { throw "Set LSK_AWS_ACCOUNT_ID to the approved AWS account ID." }
-if (-not $env:LSK_AWS_REGION) { $env:LSK_AWS_REGION = "us-east-1" }
+if (-not $env:LSK_AWS_REGION) { $env:LSK_AWS_REGION = "us-east-2" }
 
 foreach ($tool in @("terraform", "helm", "kubectl", "aws", "docker")) {
     if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { throw "missing tool: $tool" }
