@@ -1,0 +1,95 @@
+# Cloud-independent defaults. Each application's release sets its own values in deployment/helm/apps/<app>.yaml,
+# and each cloud adds its ingress and registry settings in deployment/<cloud>/values/*.yaml.
+
+application:
+  name: erp                 # erp, wms, tms, crm, knowledge, analytics, edi
+  port: 8101
+  hostname: erp.example.test  # set by the overlay for the approved domain
+  namespace: lsk-erp
+  dataDir: /data
+
+image:
+  repository: ""            # ECR or Artifact Registry repository, set by the cloud overlay
+  tag: ""                   # immutable tag (git SHA) set by the deploy script
+  digest: ""                # optional; when set, it is used instead of the tag
+  pullPolicy: IfNotPresent
+
+replicaCount: 2
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+# Runtime settings. Secret values come from the Kubernetes Secret named <app>-runtime, which the External Secrets
+# Operator fills from AWS Secrets Manager or Google Secret Manager. No value is stored in this chart.
+config:
+  jwtIssuer: ""             # defaults to lsk-<app> when empty
+  jwtAudience: ""           # defaults to lsk-<app> when empty
+  tokenTtlSeconds: "900"
+  seedProfile: "light"
+  seedTenant: "lsk-us"
+  rateLimitPerMinute: "1200"
+  webhookDispatch: "true"
+
+secrets:
+  name: ""                  # defaults to <app>-runtime
+  externalSecret:
+    enabled: false          # true when the External Secrets Operator is installed (set by the cloud overlay)
+    secretStoreName: ""     # ClusterSecretStore name created by the platform scripts
+    remoteKey: ""           # Secrets Manager or Secret Manager secret name
+
+ingress:
+  enabled: true
+  className: ""             # set by the overlay (alb for AWS, gce for GCP when Ingress is used)
+  annotations: {}           # provider annotations: shared group, certificate, redirect
+  tls: true
+
+service:
+  type: ClusterIP
+
+# Restrict who may reach the application pods. The cloud overlay sets ingressCidrs to the load balancer subnets.
+networkPolicy:
+  enabled: true
+  ingressCidrs: []
+  databaseCidrs: []
+  databasePort: 5432
+
+probes:
+  startup:
+    path: /healthz
+    periodSeconds: 5
+    failureThreshold: 60
+  readiness:
+    path: /readyz
+    periodSeconds: 10
+  liveness:
+    path: /healthz
+    periodSeconds: 20
+
+# Stop-gap for ephemeral storage: the signing key and the analytics lake live under dataDir. Use a PVC in clusters that
+# need the same keys across restarts (set persistence.enabled true with a storage class from the overlay).
+persistence:
+  enabled: false
+  size: 5Gi
+  storageClass: ""
+
+serviceAccount:
+  create: true
+  name: ""                  # defaults to the application name (matches the Pod Identity association)
+
+podLabels:
+  app.kubernetes.io/part-of: lsk-enterprise

@@ -1,0 +1,52 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "lsk-app.fullname" . }}
+  labels:
+    {{- include "lsk-app.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "lsk-app.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Only the load balancer subnets reach the application port. Nothing else in the cluster does.
+    - from:
+        {{- range .Values.networkPolicy.ingressCidrs }}
+        - ipBlock:
+            cidr: {{ . | quote }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.application.port }}
+  egress:
+    # DNS inside the cluster.
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # The application's own PostgreSQL instance, private subnets only.
+    {{- if .Values.networkPolicy.databaseCidrs }}
+    - to:
+        {{- range .Values.networkPolicy.databaseCidrs }}
+        - ipBlock:
+            cidr: {{ . | quote }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.networkPolicy.databasePort }}
+    {{- end }}
+    # HTTPS to cloud APIs (secret retrieval, object storage with presigned URLs).
+    - ports:
+        - protocol: TCP
+          port: 443
+{{- end }}
