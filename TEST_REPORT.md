@@ -79,6 +79,23 @@ the applications.
 - Stopped all seven applications, then started each one alone with its own database. Each reached `/readyz` 200
   without the other six running: ERP, WMS, TMS, CRM, Knowledge, Analytics, EDI.
 
+## ERP finance and procurement (commit 65e91a4)
+
+- `docker compose -f compose.test.yml run --build --rm erp-tests`: 60 passed (51 + 9 finance tests); shared libs 27 passed.
+- `npm run build -w @lsk/erp-ui`: exit 0 (Finance and Procurement pages routed and built).
+- Live, after `docker compose up -d --build erp`: readyz 200; payment 201 against INV-30045; refund request RFD-1 (201)
+  approved by a different user (200); AR aging total returned.
+
+## WMS warehouse operations (bins, lots, receiving and putaway, transfers, cycle counts, damage, returns)
+
+- `docker compose -f compose.test.yml down -v` then `docker compose -f compose.test.yml run --build --rm wms-tests`:
+  34 passed (32 on the first run; two were test-side errors, a wrong damage expectation and a string where a date was
+  required, both fixed and rerun).
+- Lot invariant (sum of sellable lot balances equals the aggregate balance) checked after every operation in the suite.
+- `docker compose up -d --build wms`: readyz 200; login wendy.warehouse; receipt RCV-1 (201); repeat supplier reference
+  (409, duplicate_receipt); lot LIVE-LOT-1 in BIN-WH-FL-01-001 (RECEIVING) with on_hand 12.
+- Frontend for these operations: NOT BUILT. API only (OpenAPI at /docs).
+
 ## Superseded results
 
 Earlier entries for the Keycloak, Kafka and portal-based integration were removed with that architecture. The history

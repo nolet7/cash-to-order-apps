@@ -16,6 +16,7 @@ from c2o_common.security import JwtVerifier, static_key_resolver
 from c2o_common.spa import mount_spa
 from c2o_common.webhooks import dispatch_loop, webhook_router
 from wms.api import router as api_router
+from wms.ops_api import router as ops_router
 from wms.compat import router as compat_router
 from wms.migrations import run_migrations
 from wms.seed import seed_warehouse_universe
@@ -78,6 +79,7 @@ def create_app(settings: Settings | None = None, *, verifier: JwtVerifier | None
     app.include_router(webhook_router(get_session=get_session, admin_roles=("enterprise_administrator",),
                                       actor_of=lambda principal: principal.username or principal.subject))
     app.include_router(api_router)
+    app.include_router(ops_router)
     app.include_router(compat_router)
     mount_spa(app, Path(__file__).resolve().parents[1] / "static")
     return app

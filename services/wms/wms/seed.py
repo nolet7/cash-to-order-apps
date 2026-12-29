@@ -119,6 +119,10 @@ async def seed_warehouse_universe(session: AsyncSession, tenant_id: str) -> dict
     if not existing:
         await session.execute(insert(Movement).values(opening))
 
+    from wms.operations import ensure_bins, reconcile_lots
+
+    await ensure_bins(session, tenant_id)
+    await reconcile_lots(session, tenant_id)
     return {"warehouses": len(WAREHOUSES), "items": len(products), "balances": len(balance_rows),
             "fulfilment_orders": len(order_rows), "fulfilment_lines": len(line_rows), "billable_erp_orders": len(billable),
             "decimal_check": int(Decimal("0"))}

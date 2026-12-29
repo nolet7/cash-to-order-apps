@@ -195,7 +195,10 @@ async def dispatch(session: AsyncSession, *, tenant_id: str, order_id: str, acto
         raise DomainError(409, "duplicate_dispatch", "This order has already been dispatched")
     if order.status != "packed":
         raise DomainError(409, "invalid_transition", f"Only packed orders can be dispatched (status is {order.status})")
+    from wms.operations import take_stock
+
     for line in sorted(order.lines, key=lambda l: l.sku):
+        await take_stock(session, tenant_id, order.warehouse_id, line.sku, line.packed)
         balance = await _balance(session, tenant_id, order.warehouse_id, line.sku, lock=True)
         balance.on_hand -= line.packed
         balance.allocated -= line.packed
@@ -220,6 +223,12 @@ async def adjust(session: AsyncSession, *, tenant_id: str, warehouse_id: str, sk
     new_on_hand = balance.on_hand + delta
     if new_on_hand < balance.allocated:
         raise DomainError(409, "would_undercut_allocation", f"Adjustment would leave {new_on_hand} on hand, below the {balance.allocated} allocated")
+    from wms.operations import add_adjustment_lot, take_stock
+
+    if delta > 0:
+        await add_adjustment_lot(session, tenant_id, warehouse_id, sku, delta)
+    elif delta < 0:
+        await take_stock(session, tenant_id, warehouse_id, sku, -delta)
     balance.on_hand = new_on_hand
     balance.version += 1
     _movement(session, tenant_id=tenant_id, balance=balance, order_id=None, kind="adjustment", quantity=delta,

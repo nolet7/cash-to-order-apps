@@ -16,6 +16,7 @@ from c2o_common.security import JwtVerifier, static_key_resolver
 from wms.app import create_app
 from wms.migrations import run_migrations
 from wms.models import Balance, Item
+from wms.operations import reconcile_lots
 from wms.seed import seed_warehouse_universe
 from wms.settings import Settings
 
@@ -28,6 +29,7 @@ TEST_SKU = "TEST-PACK"
 TEST_WAREHOUSES = ("WH-FL-01", "WH-TX-02", "WH-OH-03", "WH-CA-04", "WH-NY-05")
 TRUNCATE_SQL = (
     "TRUNCATE stock_movements, fulfilment_lines, fulfilment_orders, stock_balances, items, warehouses, "
+    "bins, lot_balances, receipts, receipt_lines, transfers, cycle_counts, damage_reports, returns, "
     "outbox_events, processed_events, webhook_deliveries, webhook_subscriptions, app_users RESTART IDENTITY CASCADE"
 )
 
@@ -74,6 +76,7 @@ async def engine():
             for warehouse_id in TEST_WAREHOUSES:
                 session.add(Balance(warehouse_id=warehouse_id, sku=TEST_SKU, tenant_id=TEST_TENANT, on_hand=1000, allocated=0, version=0))
             await session.flush()
+            await reconcile_lots(session, TEST_TENANT)
     yield engine
     await engine.dispose()
 
