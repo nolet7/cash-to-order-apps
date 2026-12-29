@@ -171,10 +171,7 @@
       "Sid": "BudgetsProjectOnly",
       "Effect": "Allow",
       "Action": [
-        "budgets:CreateBudget",
-        "budgets:ModifyBudget",
-        "budgets:DeleteBudget",
-        "budgets:UpdateBudget"
+        "budgets:ModifyBudget"
       ],
       "Resource": "arn:aws:budgets::__ACCOUNT_ID__:budget/lsk-development-*"
     },
