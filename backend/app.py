@@ -19,15 +19,15 @@ from auth import COOKIE_NAME, SESSION_TTL, Sessions, authenticate
 from service_token import ServiceToken
 from storage import Store
 
-KINDS = {"knowledge", "analytics", "edi", "portal"}
+KINDS = {"analytics", "edi", "portal"}
 # Services that now require a bearer token from the portal's service identity.
-SERVICE_TOKEN_TARGETS = frozenset({"erp", "wms", "tms", "crm"})
+SERVICE_TOKEN_TARGETS = frozenset({"erp", "wms", "tms", "crm", "knowledge"})
 SERVICE_URLS = {
     "erp": "http://erp:8101",
     "wms": "http://wms:8102",
     "tms": "http://tms:8103",
     "crm": "http://crm:8104",
-    "knowledge": "http://knowledge:8000",
+    "knowledge": "http://knowledge:8105",
     "analytics": "http://analytics:8000",
     "edi": "http://edi:8000",
 }
@@ -133,29 +133,7 @@ def create_app(kind: str, db_path: str | None = None) -> FastAPI:
                 return []
             return store.events()
 
-    if kind == "knowledge":
-        @app.get("/v1/documents")
-        def documents(role: Literal["customer_service", "commercial_manager", "operations"]):
-            return [{"id": d["id"], "title": d["title"], "version": d["version"]}
-                    for d in store.all("documents") if role in d["roles"]]
-
-        @app.post("/v1/search")
-        def search(payload: PolicyQuery):
-            terms = set(payload.query.lower().split())
-            hits = []
-            for doc in store.all("documents"):
-                if payload.role not in doc["roles"]:
-                    continue
-                indexed_text = (doc["title"] + " " + doc["content"]).lower()
-                score = sum(1 for t in terms if t in indexed_text)
-                if score:
-                    hits.append({"document_id": doc["id"], "title": doc["title"],
-                                 "version": doc["version"], "excerpt": doc["content"],
-                                 "score": score, "citation": doc["id"] + "@" + doc["version"]})
-            return {"retrieval_type": "lexical_demo_not_vector_search",
-                    "results": sorted(hits, key=lambda x: -x["score"])[:5]}
-
-    elif kind == "analytics":
+    if kind == "analytics":
         @app.post("/v1/predictions/delivery-delay")
         def predict(payload: RiskInput):
             # Rule scoring demonstrates an inference API contract, not a trained ML model.
@@ -277,7 +255,8 @@ def create_app(kind: str, db_path: str | None = None) -> FastAPI:
             async with httpx.AsyncClient(timeout=4.0) as client:
                 try:
                     response = await client.post(upstream("knowledge") + "/v1/search",
-                                                 json={"query": payload.query, "role": user["role"]})
+                                                 json={"query": payload.query, "role": user["role"]},
+                                                 headers=await service_token.headers())
                 except httpx.HTTPError:
                     raise HTTPException(503, "Knowledge service temporarily unavailable")
                 if response.status_code >= 400:

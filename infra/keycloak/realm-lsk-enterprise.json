@@ -126,6 +126,17 @@
             "id.token.claim": "false",
             "access.token.claim": "true"
           }
+        },
+        {
+          "name": "knowledge-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "lsk-knowledge",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
         }
       ]
     },
@@ -263,6 +274,17 @@
           "consentRequired": false,
           "config": {
             "included.client.audience": "lsk-crm",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "name": "knowledge-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "lsk-knowledge",
             "id.token.claim": "false",
             "access.token.claim": "true"
           }
@@ -425,6 +447,52 @@
           "consentRequired": false,
           "config": {
             "included.client.audience": "lsk-crm",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "name": "tenant-id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "tenant_id",
+            "claim.name": "tenant_id",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "lsk-knowledge-ui",
+      "name": "Knowledge web application (public, PKCE required, no password grant)",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:8105/*",
+        "http://localhost:18105/*"
+      ],
+      "webOrigins": [
+        "http://localhost:8105",
+        "http://localhost:18105"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "knowledge-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "lsk-knowledge",
             "id.token.claim": "false",
             "access.token.claim": "true"
           }
@@ -639,7 +707,8 @@
         "executive_viewer",
         "warehouse_operator",
         "transportation_planner",
-        "customer_service_representative"
+        "customer_service_representative",
+        "commercial_manager"
       ],
       "attributes": {}
     },
@@ -730,6 +799,29 @@
       "lastName": "Service",
       "realmRoles": [
         "customer_service_representative"
+      ],
+      "attributes": {
+        "tenant_id": [
+          "lsk-us"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "dev-only-password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "kim.knowledge",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "kim.knowledge@example.com",
+      "firstName": "Kim",
+      "lastName": "Knowledge",
+      "realmRoles": [
+        "knowledge_administrator"
       ],
       "attributes": {
         "tenant_id": [

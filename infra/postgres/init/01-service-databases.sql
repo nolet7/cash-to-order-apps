@@ -15,3 +15,9 @@ CREATE DATABASE tms OWNER tms_app;
 -- CRM (phase 5)
 CREATE ROLE crm_app LOGIN PASSWORD 'crm-dev-only';
 CREATE DATABASE crm OWNER crm_app;
+
+-- Knowledge (phase 6). The vector extension is created by the superuser, which the service role cannot do.
+CREATE ROLE knowledge_app LOGIN PASSWORD 'knowledge-dev-only';
+CREATE DATABASE knowledge OWNER knowledge_app;
+\connect knowledge
+CREATE EXTENSION IF NOT EXISTS vector;

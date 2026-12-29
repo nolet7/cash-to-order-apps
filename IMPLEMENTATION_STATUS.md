@@ -330,3 +330,54 @@ Scope delivered: a real CRM on PostgreSQL with customer accounts and contacts, a
 1. Knowledge (phase 6): document storage, pgvector-backed retrieval with role-filtered results, and the RAG endpoint used by the portal.
 2. EDI (phase 7): X12 850, 855, 856, 810, 846 and 997 subset, duplicate detection, and dead-letter replay.
 3. Analytics (phase 8): five trained models on the generated history, with leakage-safe splits and real metrics.
+
+## Phase 6 slice: knowledge with pgvector retrieval, UI, cutover on port 8105
+
+Scope delivered: controlled documents (policy, SOP, playbook, product) stored in PostgreSQL with allowed roles and version history. Each document is split into passages and indexed in a pgvector table. Search and answers are filtered by the caller's roles inside the query, before ranking. Curators publish and revise documents, and each revision re-indexes its passages. Retired documents leave the library and search. Every search and answer is written to a query audit. The knowledge app has an ask page with cited sources, a library filtered by role, and a curation page.
+
+### Important limit: the embeddings are not a neural model
+
+The vectors come from `services/knowledge/knowledge/embedding.py`. Each text becomes a fixed-length, normalised vector of hashed words and word pairs. This needs no model download and gives the same vector on every machine, so tests are reproducible. Ranking is by cosine similarity blended with term coverage, and a passage must share a real word with the question. Answers are extractive: the best passage the caller may read, with its citation. Nothing is generated. A learned embedding model can replace `embedding.py` behind the same two functions, but that is not done.
+
+### Commands run and results (exact)
+
+- `docker compose -f compose.test.yml run --build --rm knowledge-tests`: **19 passed**, exit **0**. Covers embedding determinism and normalisation, sentence-preserving chunks, ranking of the matching policy, role filtering before ranking, refusal for questions with no meaningful words, extractive answers with citations and refusal when nothing readable answers, read-as-not-found for hidden documents, curator access to the whole library with search still role-limited, write access for curators only, revisions that re-index, retirement, the curator-only audit, the legacy `/v1` visibility rules, and the legacy role check on the token. Migrations up and down are in the same run.
+- `backend` portal suite: **15 passed** in a `python:3.12-slim` container (16 before; the legacy knowledge test was removed with its branch).
+- `npm run build -w @lsk/knowledge-ui`: exit **0** (typecheck and Vite build).
+- Live: knowledge service healthy on 8105. Live Keycloak updated through the admin API: client `lsk-knowledge-ui`, `knowledge-audience` mapper on `lsk-dev-cli` and `lsk-portal-bff`, user `kim.knowledge` (knowledge administrator, tenant attribute set with the same brief policy toggle as before), and `commercial_manager` on the portal service account.
+- Live curation flow (as `kim.knowledge` and `chris.service`): a customer service user sees 9 documents in the library and the curator sees 17. A new document published at 1.0 is found by the customer service user. A revision creates 1.1, the old wording is no longer found, and the new wording is found with citation `@1.1`. Retirement removes it from search. The audit records the customer service user's searches, and a customer service user gets 403 on the audit.
+- Live answers: "How is delivery compensation approved?" cites `POL-DELIVERY-003@3.0` first. "How long are high priority cases due?" cites `POL-SLA-008@1.1`. "What is the refund approval rule?" gets no answer for a customer service user, because the refund SOP is not readable by that role.
+- Portal through its login (`csr@demo.invalid`): policy search returns cited passages from the knowledge service, case creation reaches the CRM with the service identity (`CASE-7103`), and the overview returns ERP, WMS, TMS, CRM, and the remaining legacy simulators.
+- Not run: a browser pass through the knowledge UI.
+
+### Bugs found and fixed in this slice
+
+- Ranking by cosine alone ranked a short passage that repeats "delivery" above the delivery compensation policy. Fixed by blending in term coverage.
+- Hashed vectors can collide, so an unrelated passage could clear the similarity threshold. Fixed: a passage must share a real term with the question.
+- The "ask" answer returned a weakly related passage for a question the reader cannot answer. Fixed: an answer needs the top passage to cover at least half of the question's terms.
+- The shared API client had no PUT method for revisions. Added in the knowledge copy.
+- The portal's frontend (nginx) kept the old address of the portal after the portal was recreated, so every `/api` call returned 502 until the frontend was restarted. Restarting the frontend fixed it. Recreating a backend container needs a frontend restart; the compose file does not handle that yet.
+- A stray `BookOpen` import and export in the knowledge shell, and a stray `DECIDE_ROLES` export in CRM, removed before the build.
+
+### Decisions recorded in this slice
+
+- Storage is PostgreSQL, not MinIO. MinIO could not be pulled here (see the earlier blocked-image note). Documents are stored as text in the database, with their versions.
+- Visibility is by allowed roles, checked in the query. A document the caller cannot read reports as not found, so its existence is not revealed.
+- Curators can read the whole library for maintenance, but search answers are still limited to the curator's own roles.
+- The portal sends legacy role names. Each maps to a set of realm roles, and the token must hold one of them. The portal's service account holds the roles behind those names, so it can serve any signed-in user's role. Forwarding the user's own token would remove that trust; it is noted as a gap below.
+- The knowledge service publishes no events.
+
+### Known gaps (not done)
+
+- Embeddings are hashed term vectors, not a learned model (see above).
+- Retrieval uses no corpus-wide IDF, so very common words weigh more than they should. Coverage blending limits the damage on this corpus; it is not a general fix.
+- The portal does not forward the signed-in user's token. The service identity acts for the user, and its roles bound what it can ask for.
+- Documents are stored as text in PostgreSQL. No file upload, no MinIO, no PDF or Word extraction.
+- The fourteen generated documents describe rules the lab enforces. They are fictional guidance, not company policy.
+- Live data: `SOP-RET-*` test documents were published, revised and retired during the live run, and the audit holds those queries. Reset the `knowledge` database before handoff if a clean seed is wanted.
+- Browser pass through the knowledge UI not run.
+
+### Next actions
+
+1. EDI (phase 7): X12 850, 855, 856, 810, 846 and 997 subset, duplicate detection, dead-letter replay.
+2. Analytics (phase 8): five trained models on the generated history, with leakage-safe splits and real metrics.

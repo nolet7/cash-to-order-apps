@@ -63,13 +63,29 @@ services:
       keycloak: {condition: service_started}
       kafka: {condition: service_healthy}
 
+  # ---- Knowledge on PostgreSQL with pgvector (phase 6). Replaces the legacy simulator on port 8105 (ADR 0004). ----
   knowledge:
-    <<: *common
+    build:
+      context: .
+      dockerfile: services/knowledge/Dockerfile
+    restart: unless-stopped
     environment:
-      APP_KIND: knowledge
-      DATA_DIR: /data
-    ports: ["127.0.0.1:8105:8000"]
-    volumes: ["./volumes/knowledge:/data"]
+      DATABASE_URL: postgresql+asyncpg://knowledge_app:knowledge-dev-only@erp-db:5432/knowledge
+      JWT_ISSUER: http://localhost:8180/realms/lsk-enterprise
+      JWT_AUDIENCE: lsk-knowledge
+      JWKS_URL: http://keycloak:8080/realms/lsk-enterprise/protocol/openid-connect/certs
+      RUN_MIGRATIONS: "true"
+      SEED_PROFILE: light
+      SEED_TENANT: lsk-us
+    ports: ["127.0.0.1:8105:8105"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8105/readyz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    depends_on:
+      erp-db: {condition: service_healthy}
+      keycloak: {condition: service_started}
   analytics:
     <<: *common
     environment:
@@ -92,7 +108,7 @@ services:
       BFF_CLIENT_ID: lsk-portal-bff
       BFF_CLIENT_SECRET: dev-only-bff-secret
       CRM_URL: http://crm:8104
-      KNOWLEDGE_URL: http://knowledge:8000
+      KNOWLEDGE_URL: http://knowledge:8105
       ANALYTICS_URL: http://analytics:8000
       EDI_URL: http://edi:8000
       WMS_URL: http://wms:8102

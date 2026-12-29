@@ -7,16 +7,6 @@ def client(kind, tmp_path):
     return TestClient(create_app(kind, str(tmp_path / (kind + ".db"))))
 
 
-def test_knowledge_role_filters(tmp_path):
-    with client("knowledge", tmp_path) as c:
-        r = c.post("/v1/search", json={"query": "refund approval", "role": "customer_service"})
-        assert r.status_code == 200
-        ids = {x["document_id"] for x in r.json()["results"]}
-        assert "POL-REFUNDS-002" not in ids
-        r = c.post("/v1/search", json={"query": "refund approval", "role": "commercial_manager"})
-        assert "POL-REFUNDS-002" in {x["document_id"] for x in r.json()["results"]}
-
-
 def test_analytics_rules_are_labeled(tmp_path):
     with client("analytics", tmp_path) as c:
         r = c.post("/v1/predictions/delivery-delay", json={"order_id": "ORD-10245",
@@ -37,6 +27,6 @@ def test_edi_round_trip(tmp_path):
 
 
 def test_health(tmp_path):
-    for kind in ("knowledge", "analytics", "edi", "portal"):
+    for kind in ("analytics", "edi", "portal"):
         with client(kind, tmp_path) as c:
             assert c.get("/healthz").json()["app"] == kind

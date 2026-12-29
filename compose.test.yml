@@ -147,3 +147,27 @@ services:
     depends_on:
       crm-db:
         condition: service_healthy
+
+  knowledge-db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: knowledge
+      POSTGRES_PASSWORD: knowledge-test-only
+      POSTGRES_DB: knowledge_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U knowledge -d knowledge_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  knowledge-tests:
+    build:
+      context: .
+      dockerfile: services/knowledge/Dockerfile.test
+    environment:
+      DATABASE_URL: postgresql+asyncpg://knowledge:knowledge-test-only@knowledge-db:5432/knowledge_test
+    depends_on:
+      knowledge-db:
+        condition: service_healthy

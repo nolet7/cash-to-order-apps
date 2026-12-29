@@ -52,3 +52,13 @@ The live stack must run at every commit, and the legacy services are consumed by
 - The ERP consumes `compensation.approved` from `lsk.crm.events` and posts one credit note per compensation request (`erp-credit-notes` consumer). It publishes `compensation.executed` to `lsk.erp.events`, and the CRM consumes that to close the request.
 - The portal's service identity carries the CRM audience and the customer service role.
 - Other simulators (knowledge, analytics, EDI) are still legacy.
+
+## Cutover record: knowledge (phase 6)
+
+- The new knowledge service (`services/knowledge`, PostgreSQL database `knowledge` with the pgvector extension, role `knowledge_app`) replaces the legacy simulator on port 8105. The legacy knowledge branch and its test are removed from `backend/`.
+- Contract: the three golden documents keep their identifiers, titles, versions, roles and wording. `/v1/documents` and `/v1/search` keep the portal's request and response shape. The legacy role names map to realm roles, and a token must carry one of them. The legacy `retrieval_type` label changes to `hashed_term_cosine_pgvector`, which is deliberate: the old label claimed a vector search that did not exist.
+- Retrieval is limited by role inside the database query, before ranking. Answers are extractive with citations. Nothing is generated.
+- Curators (`knowledge_administrator`) publish and revise documents. Each revision creates a version and re-indexes its passages. Every search and answer is written to a query audit that curators can read.
+- The knowledge service publishes no events. It is a query-side service with no cross-service state to keep in step.
+- The portal's service identity carries the knowledge and commercial manager roles, so the legacy role names can be served for the signed-in user.
+- Other simulators (analytics, EDI) are still legacy.
