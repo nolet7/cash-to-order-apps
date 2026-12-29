@@ -40,9 +40,9 @@ variable "alert_emails" {
 }
 
 variable "budget_amount" {
-  description = "Monthly budget in USD for notifications (not a spending limit)."
+  description = "Budget in USD for notifications (not a spending limit). Alerts at 25, 50 and 100 percent."
   type        = number
-  default     = 400
+  default     = 100
 }
 
 variable "cluster_location" {
@@ -68,7 +68,7 @@ variable "min_nodes" {
 
 variable "max_nodes" {
   type    = number
-  default = 3
+  default = 2
 }
 
 variable "nat_enabled" {
