@@ -69,6 +69,8 @@ jobs:
           terraform_version: "1.10.5"
       - name: Format check
         run: terraform fmt -check -recursive infrastructure/gcp
+      - name: KMS destruction safeguards (production protected, development teardown allowed)
+        run: bash scripts/gcp/check-production-safeguards.sh
       - name: Validate every root without a backend
         run: |
           for root in infrastructure/gcp/bootstrap infrastructure/gcp/environments/development infrastructure/gcp/environments/production; do

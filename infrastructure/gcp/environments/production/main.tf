@@ -94,7 +94,7 @@ module "networking" {
 }
 
 module "kms" {
-  source     = "../../modules/kms"
+  source     = "../../modules/kms-protected"
   name       = local.name
   region     = var.region
   depends_on = [google_project_service.apis]

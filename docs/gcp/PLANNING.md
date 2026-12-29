@@ -138,7 +138,15 @@ Suspend procedure (presented, not run): delete the Ingress objects (removes load
 - Rollback one application: `scripts/gcp/rollback.sh <app> [revision]`.
 - Database: labelled backup before changes (`scripts/gcp/db-backup.sh`); restore by point-in-time clone (`docs/gcp/RESTORE.md`).
 - Teardown: `scripts/gcp/teardown.sh development` plans destruction; destruction needs the approval hash of the reviewed destroy plan. The KMS `prevent_destroy` blocker has been removed.
-- Leftovers after destroy: the KMS key ring cannot be deleted and the key remains (no meaningful cost); Cloud SQL backups are removed with the instance unless retained; Secret Manager secrets are removed. Verify with the checklist in TEARDOWN_GUIDE.md.
+- Leftovers after destroy:
+  - **KMS key ring:** Google does not delete key rings. It remains with no meaningful charge.
+  - **KMS key:** Google does not delete keys either. Terraform removes it from state only. Key versions can be scheduled for destruction (the minimum scheduled delay is set by Google), and the key then stays as a disabled object. Cost is about $0.06 per key per month, so about $0.00 per day for a 72-hour environment.
+  - **Cloud SQL automated backups:** removed with the instance; any on-demand backup stays until deleted (small storage charge).
+  - **Secret Manager secrets:** removed by destroy.
+  - **Cloud Storage buckets:** destroy fails while they hold objects unless the objects are removed first (`force_destroy = false`).
+  - **Terraform state bucket:** kept on purpose; it is not in the environment's state and is not destroyed by teardown. Storage charge is negligible.
+  - **Reserved IP addresses:** released by destroy; verify none remain.
+- Production: the KMS key and key ring use `modules/kms-protected` with literal `prevent_destroy = true`. A destroy that touches them is blocked by `scripts/gcp/check-production-safeguards.sh` unless the owner authorises that exact plan. Verify with the checklist in TEARDOWN_GUIDE.md.
 
 ## 11. Approval requested
 
