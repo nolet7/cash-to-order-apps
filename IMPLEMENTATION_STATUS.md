@@ -417,3 +417,33 @@ has been created.
   a shared rate limiter. Deviations pending approval: MinIO, PySpark, MLflow.
 - Cloud branches (`feature/aws-deployment`, `feature/gcp-deployment`) are not created; they start from the local tag.
 
+
+## GCP deployment branch (current: feature/gcp-deployment)
+
+Status: implemented as code and validated statically. Nothing is provisioned, applied or deployed. Each step below that creates
+billable resources waits for the owner's explicit approval against a reviewed plan and cost estimate.
+
+Done and committed:
+- Terraform: bootstrap (GCS state), modules (networking, kms, gke, artifact-registry, cloud-sql, cloud-storage, secrets, iam,
+  static-ip, budgets) and development and production-style environments. Validated; lock files committed.
+- Helm: the cloud-independent chart (shared with the AWS branch) with the GCP overlay, Google-managed certificates and the
+  Workload Identity annotation. Lint and renders pass for all seven.
+- One reserved global IP per application (a global IP cannot back seven load balancers).
+- Scripts: preflight (bash and PowerShell), plan, approved apply, render, Helm deploy, add-ons, database grants, smoke test,
+  rollback, backup, teardown. Bash syntax checked.
+- CI pipeline with Workload Identity Federation and approval environments.
+- Documentation: the top-level cloud guides, DNS_RECORDS_REQUIRED (Mode A, from a read-only lookup of the GoDaddy zone),
+  CERTIFICATE_MANAGEMENT, SECURITY, APPLICATION_ENDPOINTS, ROLLBACK, DISASTER_RECOVERY, TEARDOWN, docs/gcp/RESTORE.md, ADR 0008.
+
+Open before any deployment:
+- Owner approval of the plan and cost estimate for development, then for production-style.
+- Identify the kubectl context on this machine that targets a live GKE endpoint (`35.202.135.121`), and confirm it is unrelated.
+- Remove `keycloak` and `kafka` from `compose.test.yml`.
+- Create the Workload Identity Federation provider and plan service account (not yet in Terraform); set repository variables.
+- Confirm seven Ingress objects with seven reserved IPs and seven managed certificates behave as designed; decide whether a
+  shared Gateway API load balancer is worth the chart change before production-style use.
+- Re-verify cost estimates in the Pricing Calculator.
+- Run container builds, Trivy, and kubeconform, which are not run yet.
+- Create the A records at GoDaddy after the reserved IPs exist, and check CAA.
+- Review the SPF record with the mail owner (Microsoft 365 is not covered).
+- PowerShell equivalents exist only for preflight; the other scripts need PowerShell versions before the requirement is met.

@@ -149,3 +149,37 @@ after values (not built). The sixteen scenarios: fourteen present (seeded, creat
 
 Earlier entries for the Keycloak, Kafka and portal-based integration were removed with that architecture. The history
 remains in git.
+
+## GCP deployment branch: static validation (feature/gcp-deployment)
+
+Application code on this branch is identical to the local tag `v1.0.0-local`; the application results above apply to that code,
+not to a deployed environment. Nothing was provisioned, applied or deployed.
+
+| Check | Command | Result |
+|---|---|---|
+| Terraform format | `terraform fmt -check -recursive infrastructure/gcp` (container `hashicorp/terraform:1.10`) | pass |
+| Terraform validate, bootstrap | `init -backend=false` then `validate` (container, Google provider 6.x) | pass |
+| Terraform validate, development | `init -backend=false` then `validate` (container) | pass |
+| Terraform validate, production | `init -backend=false` then `validate` (container) | pass |
+| Helm lint | `helm lint deployment/helm/app -f deployment/gcp/values/common.yaml -f deployment/helm/apps/erp.yaml` | pass, 0 failed |
+| Helm render, seven releases | `helm template <app> deployment/helm/app -n lsk-<app> -f ... -f ...` per app | pass, 7 of 7 render; each has one ManagedCertificate for its exact host and the static IP annotation |
+| Shell syntax | `bash -n scripts/gcp/*.sh` | pass, 11 of 11 |
+| Secret scan (AWS keys, private keys, service account key fields, literal passwords) | grep over GCP paths | no credentials found; matches were variable names and git-ignored provider binaries |
+| Reserved hostnames and wildcards | grep over GCP code | none found |
+| AWS references in GCP code | grep | none in code (only git-ignored provider binaries) |
+| Kubernetes manifest validation | kubectl client dry-run | **not run**: kubectl on this machine targets a live GKE endpoint (see AWS section); no cluster command was run |
+| Schema validation (kubeconform) | not installed | not run |
+| Container image build | `docker build -f services/<app>/Dockerfile` | not run in this pass; CI job defined |
+| Trivy image scan | CI job defined | not run |
+| Application unit and API tests | `compose.test.yml` | not re-run for this branch; results are from the local gate |
+| Browser tests | Playwright | not run against any cloud URL |
+| Live smoke test | `scripts/gcp/smoke-test.sh` | not run: no environment exists |
+
+Known gaps found during review:
+- `compose.test.yml` still defines `keycloak` and `kafka` services from the superseded Order-to-Cash design; CI inherits them.
+- The Workload Identity provider and plan service account referenced by `gcp-ci.yml` are not created by Terraform yet.
+- One reserved IP per application means seven load balancers; cost and a shared-load-balancer alternative are recorded.
+- Whether seven Ingress objects with seven reserved IPs behave as designed is unverified until a real deployment.
+- Cost figures are approximate list-price estimates, not fetched live; re-check in the Pricing Calculator before approval.
+- The apex SPF record (`-all`, GoDaddy host only) does not cover Microsoft 365 mail; review with the mail owner.
+- CAA was not verified from this environment.

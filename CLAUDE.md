@@ -68,3 +68,26 @@ End every commit message with:
 ```
 Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
 ```
+
+## Cloud deployment (AWS and GCP branches)
+
+Approved domains: AWS `rtellus-maint.com` (EKS, us-east-1) and GCP `tech-reliant.com` (GKE, us-central1). Hostnames are
+`erp|wms|tms|crm|knowledge|analytics|edi` under each domain. Each application has its own HTTPS endpoint, and the frontend and
+API share one host with relative API paths.
+
+Reserved subdomains, never given DNS, ingress, deployments or certificates, only documented: `portal`, `ai`, `api`, `auth`,
+`mcp`, `monitoring`, `developer`. No wildcard routing may capture them.
+
+Branches: `feature/aws-deployment` and `feature/gcp-deployment` are both created from the tag `v1.0.0-local`. Each is independent:
+no AWS infrastructure on the GCP branch and no GCP infrastructure on the AWS branch. Local docker-compose stays in both. Neither
+branch is merged into `main` without approval. Never force-push.
+
+Division of responsibilities:
+- Owner: approves every provisioning, plan and destructive step; owns both domains and creates DNS records at the DNS provider
+  (GoDaddy, Mode A); approves any nameserver change, which this repository never makes.
+- Claude (this repository): builds the Infrastructure as Code, charts, scripts, CI and documentation, validates it statically,
+  and records what was and was not run in TEST_REPORT.md. Does not apply Terraform and does not create billable resources.
+- External Forward Deployed AI Engineer: owns the integration work reserved in the scope boundaries above.
+
+Credentials: no long-lived cloud keys. AWS uses GitHub OIDC; GCP uses Workload Identity Federation. Terraform state, plans,
+tfvars, generated values and service account key files are never committed.
