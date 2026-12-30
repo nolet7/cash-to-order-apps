@@ -35,17 +35,19 @@ cp terraform.tfvars.example terraform.tfvars        # set project_id, billing_ac
 ## 3. Plan, review, approve
 
 ```bash
-scripts/gcp/tf-plan.sh development
+scripts/gcp/deploy.sh plan
 ```
 
-Read `infrastructure/gcp/environments/development/tfplan.txt` and CLOUD_COST_ESTIMATE.md. Request approval. The approval is
+Read `infrastructure/gcp/environments/development/tfplan.txt` and `docs/gcp/COST_72H.md`. Request approval. The approval is
 the sha256 of `tfplan.txt`, passed back as `LSK_APPROVED_PLAN`, so only the reviewed plan can be applied.
 
 ## 4. Apply (after approval)
 
 ```bash
-LSK_APPROVED_PLAN=<sha256> scripts/gcp/tf-apply.sh development
+LSK_APPROVED_PLAN=<sha256> scripts/gcp/deploy.sh start --from apply
 ```
+
+Terraform runs in the pinned container (`scripts/gcp/tf.sh`). `docs/gcp/QUICK_START.md` has the full startup sequence.
 
 Outputs go to `outputs.json` (git-ignored). Secret values are not printed.
 

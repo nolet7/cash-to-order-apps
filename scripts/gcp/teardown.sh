@@ -1,33 +1,108 @@
 #!/usr/bin/env bash
-# Safe teardown. Default is a plan only. Destruction requires a reviewed destruction plan and an approval token.
-# It never deletes the domain, DNS records you own (except the application A records, by hand), the reserved subdomains,
-# email records, or the Cloud SQL database while deletion protection is on (disabling it is a separate approved change).
-# Usage: scripts/gcp/teardown.sh <development|production> [--destroy]
+# DESTROY the billable GCP development environment. Development only. Plan is the default and deletes nothing.
+#
+#   scripts/gcp/teardown.sh plan                                  inventory, destruction plan and data-loss list (no changes)
+#   LSK_APPROVED_DESTROY=<sha256 of destroy.txt> scripts/gcp/teardown.sh destroy [--backup <label>]
+#
+# Order matters. Ingresses are deleted and the Google load balancers they created are confirmed gone before the cluster is
+# destroyed, so no load balancer keeps billing. Persistent volume claims are deleted so their disks are not left behind.
+# Never removed by this script: the GCP project, the Terraform state bucket (bootstrap), the GitHub repository, protected local
+# configuration, DNS records (delete the seven A records at GoDaddy by hand), and production.
 set -euo pipefail
+source "$(dirname "$0")/lib.sh"
 
-env_name="${1:?usage: teardown.sh <development|production> [--destroy]}"
-mode="${2:-plan}"
-root="infrastructure/gcp/environments/${env_name}"
-cd "$root"
+mode="${1:-plan}"
+[[ "$LSK_ENV" == "development" ]] || die "teardown is for the development environment only (LSK_ENV=$LSK_ENV)"
 
-echo "== active identity and project"
-gcloud auth list --filter=status:ACTIVE --format='value(account)'
-gcloud config get-value project
-echo "== protected resources (review before approving):"
-terraform state list | grep -E 'google_sql_database_instance|google_storage_bucket\.|google_kms_crypto_key\.|google_secret_manager_secret\.' || true
-echo "== planning destruction (nothing is deleted by this step)"
-terraform plan -destroy -input=false -var-file=terraform.tfvars -out=destroy.binary
-terraform show -no-color destroy.binary > destroy.txt
-echo "destruction plan: ${root}/destroy.txt"
+inventory() {
+  echo "  GKE clusters:         $(gcloud container clusters list --project "$LSK_GCP_PROJECT_ID" --format='value(name)' | wc -l)"
+  echo "  Cloud SQL instances:  $(gcloud sql instances list --project "$LSK_GCP_PROJECT_ID" --format='value(name)' | wc -l)"
+  echo "  Load balancer rules:  $(gcloud compute forwarding-rules list --global --project "$LSK_GCP_PROJECT_ID" --format='value(name)' | wc -l) global"
+  echo "  Reserved addresses:   $(gcloud compute addresses list --global --project "$LSK_GCP_PROJECT_ID" --format='value(name)' | wc -l) global"
+  echo "  Persistent disks:     $(kubectl get pvc -A --no-headers 2>/dev/null | wc -l) claim(s) (cluster reachable only)"
+  echo "  Artifact images:      $(gcloud artifacts docker images list "$LSK_GCP_REGION-docker.pkg.dev/$LSK_GCP_PROJECT_ID/lsk" --format='value(package)' 2>/dev/null | wc -l) image package(s)"
+  echo "  Secret Manager:       $(gcloud secrets list --project "$LSK_GCP_PROJECT_ID" --format='value(name)' | wc -l) secret(s)"
+  echo "  KMS keys:             $(gcloud kms keys list --keyring lsk-development-keys --location "$LSK_GCP_REGION" --project "$LSK_GCP_PROJECT_ID" --format='value(name)' 2>/dev/null | wc -l)"
+}
 
-if [[ "$mode" != "--destroy" ]]; then
-  echo "plan only. Re-run with --destroy and LSK_APPROVED_DESTROY=<sha256 of destroy.txt> after approval."
-  exit 0
-fi
+plan_destroy() {
+  say "identity and project"
+  echo "  account: $(gcloud auth list --filter=status:ACTIVE --format='value(account)' | sed 's/@.*/@<redacted>/')"
+  echo "  project: $LSK_GCP_PROJECT_ID (environment $LSK_ENV)"
+  say "inventory before teardown"
+  inventory
+  say "data that will be lost"
+  echo "  Cloud SQL: seven application databases (erp, wms, tms, crm, knowledge, analytics, edi) and their demo data"
+  echo "  Persistent disks: one data volume per application (uploads and local files)"
+  echo "  Recoverable only from a Cloud SQL backup taken before destroy (--backup <label>)"
+  say "destruction plan (nothing is deleted by this step)"
+  load_demo_password
+  tf init -reconfigure -backend-config=backend.hcl -input=false -no-color >/dev/null
+  tf plan -destroy -input=false -no-color -var-file=terraform.tfvars -out=destroy.binary > /dev/null
+  tf show -no-color destroy.binary > "$ENV_DIR/destroy.txt"
+  echo "  $(grep -E '^Plan:' "$ENV_DIR/destroy.txt" || echo 'no summary line')"
+  echo "  destruction plan: $ENV_DIR/destroy.txt"
+  echo "  approval token:   $(sha256sum "$ENV_DIR/destroy.txt" | cut -d' ' -f1)"
+  say "remains after destroy (see docs/gcp/TEARDOWN_RUNBOOK.md)"
+  echo "  Terraform state bucket (bootstrap, not in this plan), KMS key ring and key (Google does not delete them; negligible cost)."
+  echo "  Google APIs stay enabled: they are removed from Terraform state only (disable_on_destroy = false)."
+  echo "  Removed: Artifact Registry and images, Secret Manager secrets, budget, static addresses, networking, cluster, Cloud SQL."
+  echo "  Check billing after destroy as described in the runbook."
+  echo
+  echo "To destroy: LSK_APPROVED_DESTROY=$(sha256sum "$ENV_DIR/destroy.txt" | cut -d' ' -f1) scripts/gcp/teardown.sh destroy"
+}
 
-expected="$(sha256sum destroy.txt | cut -d' ' -f1)"
-: "${LSK_APPROVED_DESTROY:?approval token required}"
-[[ "$LSK_APPROVED_DESTROY" == "$expected" ]] || { echo "approval does not match the reviewed destruction plan" >&2; exit 1; }
-terraform apply -input=false destroy.binary
-echo "destroyed. Remove the application A records listed in DNS_RECORDS_REQUIRED.md at the DNS provider. Do not touch others."
-echo "Check TEARDOWN_GUIDE.md for resources that keep charging (KMS keys, backups, buckets)."
+# Removes Kubernetes-created load balancers before the cluster goes. Waits (bounded) until none remain.
+gke_load_balancers_remaining() {
+  local n
+  n="$(gcloud compute forwarding-rules list --global --project "$LSK_GCP_PROJECT_ID" --format='value(name)' | grep -c '^k8s' || true)"
+  n=$(( n + $(gcloud compute target-https-proxies list --project "$LSK_GCP_PROJECT_ID" --format='value(name)' | grep -c '^k8s' || true) ))
+  n=$(( n + $(gcloud compute url-maps list --project "$LSK_GCP_PROJECT_ID" --format='value(name)' | grep -c '^k8s' || true) ))
+  n=$(( n + $(gcloud compute backend-services list --global --project "$LSK_GCP_PROJECT_ID" --format='value(name)' | grep -c '^k8s' || true) ))
+  echo "$n"
+}
+no_load_balancers() { [[ "$(gke_load_balancers_remaining)" == "0" ]]; }
+
+destroy() {
+  [[ -f "$ENV_DIR/destroy.binary" && -f "$ENV_DIR/destroy.txt" ]] || die "no reviewed destruction plan; run scripts/gcp/teardown.sh plan first"
+  local expected; expected="$(sha256sum "$ENV_DIR/destroy.txt" | cut -d' ' -f1)"
+  [[ "${LSK_APPROVED_DESTROY:-}" == "$expected" ]] || die "LSK_APPROVED_DESTROY does not match the reviewed destruction plan"
+
+  if [[ "${2:-}" == "--backup" ]]; then
+    say "database backup before destroy"
+    bash scripts/gcp/db-backup.sh "$LSK_ENV" "${3:?--backup needs a label}"
+  fi
+
+  say "remove ingresses and their load balancers (requires cluster access)"
+  bash scripts/gcp/cluster-access.sh || die "cannot reach the cluster to remove ingresses; fix access (reconcile-admin-cidr.sh) before destroying"
+  local app
+  for app in $APPS; do
+    kubectl -n "lsk-$app" delete ingress "$app" --ignore-not-found --wait=true --timeout=10m
+  done
+  wait_until 1200 20 no_load_balancers || die "Google load balancers from ingresses still exist; check gcloud compute forwarding-rules list --global before retrying"
+  echo "load balancers removed"
+
+  say "remove application releases, external secrets and persistent volume claims"
+  for app in $APPS; do
+    helm -n "lsk-$app" uninstall "$app" --wait --timeout 10m >/dev/null 2>&1 || echo "  $app: no release"
+    kubectl -n "lsk-$app" delete pvc --all --wait=true --timeout=10m --ignore-not-found
+  done
+  helm -n external-secrets uninstall external-secrets --wait --timeout 10m >/dev/null 2>&1 || echo "  external-secrets: no release"
+
+  say "destroy infrastructure (saved, reviewed plan only)"
+  load_demo_password
+  tf apply -input=false -no-color destroy.binary
+  rm -f "$ENV_DIR/destroy.binary"
+
+  say "post-destroy inventory (should show nothing billable)"
+  inventory
+  echo
+  echo "Next: delete the seven application A records at GoDaddy (docs/gcp/TEARDOWN_RUNBOOK.md, section 4)."
+  echo "Then confirm charges stop in the billing report, as described in the runbook."
+}
+
+case "$mode" in
+  plan) plan_destroy ;;
+  destroy) destroy "$@" ;;
+  *) die "usage: teardown.sh <plan|destroy [--backup <label>]>" ;;
+esac

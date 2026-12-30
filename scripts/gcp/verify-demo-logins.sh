@@ -37,6 +37,26 @@ for app in erp wms tms crm knowledge analytics edi; do
   else
     echo "FAIL  $host  new password: login $code, /v2/auth/me $me"; fail=$((fail + 1))
   fi
+  # Demo data: an authenticated seeded collection returns content (Knowledge has no dashboard route; it uses its libraries).
+  case "$app" in knowledge) demo_path=/v2/libraries ;; *) demo_path=/v2/dashboard ;; esac
+  demo_out="$(curl -s -w '\n%{http_code}' --max-time 30 -H "Authorization: Bearer $token" "https://$host$demo_path")"
+  demo_code="${demo_out##*$'\n'}"
+  demo_size="$(printf '%s' "${demo_out%$'\n'*}" | wc -c)"
+  if [[ "$demo_code" == "200" && "$demo_size" -gt 2 ]]; then
+    echo "PASS  $host  $demo_path $demo_code with demo content (${demo_size} bytes)"
+  else
+    echo "FAIL  $host  $demo_path $demo_code (${demo_size} bytes)"; fail=$((fail + 1))
+  fi
+  ui_type="$(curl -s -o /dev/null -w '%{content_type}' --max-time 30 "https://$host/")"
+  if [[ "$ui_type" == text/html* ]]; then
+    echo "PASS  $host  frontend serves HTML"
+  else
+    echo "FAIL  $host  frontend content type '$ui_type'"; fail=$((fail + 1))
+  fi
+  if [[ "$app" == "erp" ]]; then
+    order="$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -H "Authorization: Bearer $token" "https://$host/v2/sales-orders/ORD-10245")"
+    if [[ "$order" == "200" ]]; then echo "PASS  $host  golden order ORD-10245 readable"; else echo "FAIL  $host  ORD-10245 returned $order"; fail=$((fail + 1)); fi
+  fi
   prev="$(previous_for "$app")"
   if [[ -n "$prev" ]]; then
     login_as "$host" "$prev"
