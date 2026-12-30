@@ -101,3 +101,10 @@ variable "deletion_protection" {
   type        = bool
   default     = false
 }
+
+variable "demo_password" {
+  description = "Shared demo password. Set via TF_VAR_demo_password by scripts/gcp/deploy.sh from a protected local file; null generates random passwords."
+  type        = string
+  default     = null
+  sensitive   = true
+}

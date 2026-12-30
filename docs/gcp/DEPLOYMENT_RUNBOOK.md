@@ -82,9 +82,19 @@ certificates activate after the records resolve (allow up to about an hour); che
 
 ## 8. Demo accounts and API documentation
 
-Every application uses the login `ada.admin`. Passwords are generated at deployment and stored in Secret Manager under
-`lsk-development-<app>-runtime` (key `DEMO_PASSWORD`). A protected local copy is kept outside the repository. Do not paste passwords
-into tickets or chat.
+Every application uses the login `ada.admin`, with one shared demo password for all seven applications (development only).
+
+- The password lives in a protected local file, `~/.lsk-config/gcp-demo-password.txt` (first line, permissions 600, outside the
+  repository). Override the path with `LSK_DEMO_PASSWORD_FILE`. If the file is absent, Terraform generates a random password per
+  application instead.
+- `scripts/gcp/deploy.sh` passes the file to Terraform as `TF_VAR_demo_password` (sensitive). The secrets module writes it to each
+  `lsk-development-<app>-runtime` secret. A rebuild therefore seeds every new database with the same password.
+- To change the password on a running environment: `scripts/gcp/set-demo-password.sh` (updates `app_users.password_hash` for
+  `ada.admin` in each database using the application's own `hash_password`, and adds a new Secret Manager version). Then run
+  `scripts/gcp/verify-demo-logins.sh <password-file> [previous-credentials-file]`. Existing users are not created, deleted or reset.
+- Password policy is unchanged. The applications enforce no complexity rules, and the login request requires at least one character.
+
+Do not paste passwords into tickets or chat.
 
 | Application | Public base URL | OpenAPI / Swagger |
 |---|---|---|

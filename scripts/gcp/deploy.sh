@@ -44,6 +44,9 @@ reconcile_cidr() {
 plan() {
   say "terraform plan (remote state)"
   local root="infrastructure/gcp/environments/$ENV"
+  # Shared demo password from the protected local file, if present. It is passed as a sensitive variable, never written to disk here.
+  local pw_file="${LSK_DEMO_PASSWORD_FILE:-$HOME/.lsk-config/gcp-demo-password.txt}"
+  if [[ -f "$pw_file" ]]; then export TF_VAR_demo_password="$(head -n 1 "$pw_file" | tr -d '\r')"; fi
   [[ -f "$root/backend.hcl" ]] || { echo "missing $root/backend.hcl (copy backend.hcl.example; local only)" >&2; exit 1; }
   [[ -f "$root/terraform.tfvars" ]] || { echo "missing $root/terraform.tfvars (copy the example; local only)" >&2; exit 1; }
   (cd "$root" && terraform fmt -check -recursive ../.. >/dev/null)

@@ -194,6 +194,7 @@ module "secrets" {
   db_host         = module.cloud_sql.private_ip_address
   app_passwords   = module.cloud_sql.app_passwords
   master_password = module.cloud_sql.master_password
+  demo_password   = var.demo_password
   depends_on      = [google_project_service.apis]
 }
 

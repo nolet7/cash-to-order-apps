@@ -28,7 +28,7 @@ resource "google_secret_manager_secret_version" "app" {
     DATABASE_URL  = "postgresql+asyncpg://${each.value}_app:${var.app_passwords[each.value]}@${var.db_host}:${var.db_port}/${each.value}?ssl=require"
     DB_USER       = "${each.value}_app"
     DB_PASSWORD   = var.app_passwords[each.value]
-    DEMO_PASSWORD = random_password.demo[each.value].result
+    DEMO_PASSWORD = coalesce(var.demo_password, random_password.demo[each.value].result)
   })
 }
 
@@ -81,6 +81,14 @@ variable "app_passwords" {
 
 variable "master_password" {
   type      = string
+  sensitive = true
+}
+
+# Shared demo password for every application. Supplied from a protected local file through TF_VAR_demo_password, so it is
+# never in the repository. Null keeps the per-application random password.
+variable "demo_password" {
+  type      = string
+  default   = null
   sensitive = true
 }
 
