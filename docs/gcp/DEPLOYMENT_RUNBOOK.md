@@ -124,6 +124,7 @@ list. 72 hours: $29.5 billed, $36.7 at list. The document also gives a version w
 ## 10. Operational documents
 
 - `QUICK_START.md`: first-time setup and daily use
+- `STEP_BY_STEP_STARTUP.md` and `STEP_BY_STEP_TEARDOWN.md`: the numbered procedures to start and stop the environment
 - `REBUILD_RUNBOOK.md`: recreating the environment after teardown
 - `TEARDOWN_RUNBOOK.md`: backups, destruction, retained resources, billing checks
 - `TROUBLESHOOTING.md`: problems met in this deployment and their fixes

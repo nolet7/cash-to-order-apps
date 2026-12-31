@@ -25,17 +25,21 @@ done
 pass "bash syntax for all GCP scripts"
 
 # Teardown must refuse without the approval token that matches the reviewed destruction plan.
-if LSK_APPROVED_DESTROY=wrong-token bash scripts/gcp/teardown.sh destroy >/dev/null 2>&1; then
+if out="$(LSK_APPROVED_DESTROY=wrong-token bash scripts/gcp/teardown.sh destroy 2>&1)"; then
   bad "teardown accepted a wrong approval token"
-else
+elif grep -q 'does not match the reviewed destruction plan' <<<"$out"; then
   pass "teardown refuses a wrong approval token"
+else
+  bad "teardown refused for another reason: $out"
 fi
 
-# Teardown must refuse production.
-if LSK_ENV=production bash scripts/gcp/teardown.sh plan >/dev/null 2>&1; then
+# Teardown must refuse production, and the refusal must be the production check.
+if out="$(LSK_ENV=production bash scripts/gcp/teardown.sh plan 2>&1)"; then
   bad "teardown ran for production"
-else
+elif grep -q 'development environment only' <<<"$out"; then
   pass "teardown refuses production"
+else
+  bad "teardown refused for another reason: $out"
 fi
 
 # Start must refuse an unknown resume step.

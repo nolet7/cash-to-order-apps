@@ -15,7 +15,7 @@ command from **Git Bash** (or the MSYS2 UCRT64 shell) in the repository root, on
 | kubectl, Helm 3 | `kubectl version --client`, `helm version` | |
 | Docker Desktop | `docker info` | Must be running. Used for Terraform 1.10 and image builds |
 | Python 3 | `python3 --version` | |
-| curl, sha256sum, jq | `curl --version`, `sha256sum --version` | `jq` is optional; the scripts use `python3` for JSON |
+| curl, sha256sum, jq | `curl --version`, `sha256sum --version`, `jq --version` | `jq` is required (database step reads Terraform outputs) |
 | PowerShell 7 | `pwsh -v` | Used for public DNS checks (`Resolve-DnsName`) |
 
 Terraform is not needed on the host. It runs in the pinned `hashicorp/terraform:1.10` container.
@@ -114,6 +114,8 @@ Destruction needs an explicit approval token and is not run by this quick start.
 
 ## Documentation
 
+- `docs/gcp/STEP_BY_STEP_STARTUP.md`: start again after a teardown, one step at a time
+- `docs/gcp/STEP_BY_STEP_TEARDOWN.md`: tear down with approval, one step at a time
 - `docs/gcp/DEPLOYMENT_RUNBOOK.md`: architecture, configuration, the full start sequence
 - `docs/gcp/REBUILD_RUNBOOK.md`: recreating the environment after teardown
 - `docs/gcp/TEARDOWN_RUNBOOK.md`: backups, destruction, retained resources, billing checks

@@ -92,7 +92,8 @@ destroy() {
   say "destroy infrastructure (saved, reviewed plan only)"
   load_demo_password
   tf apply -input=false -no-color destroy.binary
-  rm -f "$ENV_DIR/destroy.binary"
+  # Outputs and the destruction summary describe the destroyed environment; a rebuild must not read them.
+  rm -f "$ENV_DIR/destroy.binary" "$ENV_DIR/destroy.txt" "$ENV_DIR/outputs.json"
 
   say "post-destroy inventory (should show nothing billable)"
   inventory

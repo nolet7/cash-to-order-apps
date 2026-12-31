@@ -18,7 +18,7 @@ STEPS=(preflight cidr plan apply access addons databases images helm dns certs v
 ENV_ROOT="infrastructure/gcp/environments/$LSK_ENV"
 
 step_preflight() {
-  for t in helm kubectl gcloud docker python3 curl git; do
+  for t in helm kubectl gcloud docker python3 curl git jq; do
     command -v "$t" >/dev/null 2>&1 || die "missing tool: $t"
   done
   command -v terraform >/dev/null 2>&1 || echo "note: host terraform not used; Terraform runs in the pinned container (scripts/gcp/tf.sh)"
@@ -155,7 +155,7 @@ case "$cmd" in
     run_from "$from"
     echo; echo "done: start (elapsed $(( $(date +%s) - started_at )) s)"
     ;;
-  status) bash scripts/gcp/status.sh ;;
+  status) bash scripts/gcp/status.sh "$@" ;;
   plan)   step_preflight; bash scripts/gcp/reconcile-admin-cidr.sh; step_plan ;;
   apply)  step_apply ;;
   verify) step_verify ;;

@@ -7,12 +7,22 @@ LSK_CONFIG_DIR="${LSK_CONFIG_DIR:-$HOME/.lsk-config}"
 LSK_PLANS_DIR="${LSK_PLANS_DIR:-$HOME/.lsk-plans}"
 mkdir -p "$LSK_PLANS_DIR"
 
+# Values set explicitly in the environment win over the protected file, so one-off overrides work.
+LSK_OVERRIDABLE="LSK_GCP_PROJECT_ID LSK_GCP_REGION LSK_GCP_ZONE LSK_CLUSTER LSK_ENV LSK_DOMAIN LSK_IMAGE_TAG LSK_DEMO_PASSWORD_FILE"
+declare -A lsk_explicit=()
+for lsk_key in $LSK_OVERRIDABLE; do
+  if [[ -n "${!lsk_key-}" ]]; then lsk_explicit[$lsk_key]="${!lsk_key}"; fi
+done
 if [[ -f "$LSK_CONFIG_DIR/gcp-environment.env" ]]; then
   set -a
   # shellcheck disable=SC1091
   . "$LSK_CONFIG_DIR/gcp-environment.env"
   set +a
 fi
+for lsk_key in "${!lsk_explicit[@]}"; do
+  printf -v "$lsk_key" '%s' "${lsk_explicit[$lsk_key]}"
+  export "$lsk_key"
+done
 
 : "${LSK_GCP_PROJECT_ID:?set LSK_GCP_PROJECT_ID or create $LSK_CONFIG_DIR/gcp-environment.env (see scripts/gcp/config.example.env)}"
 : "${LSK_GCP_REGION:=us-central1}"
