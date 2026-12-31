@@ -1,0 +1,5 @@
+application:
+  name: edi
+  port: 8107
+  hostname: edi.tech-reliant.com
+  namespace: lsk-edi

@@ -1,0 +1,8 @@
+{
+  "name": "lsk-enterprise-workspace",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ]
+}

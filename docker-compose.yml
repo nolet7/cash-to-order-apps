@@ -1,80 +1,194 @@
-# Self-contained training lab. Bind published ports to loopback for safety.
-x-service: &common
-  build: .
+# Seven independent business applications for local development. Each application has its own database container,
+# its own signing key volume, and its own accounts. No application calls another one: there is no shared identity
+# provider, no shared event bus and no portal in this deployment (see CLAUDE.md, scope boundaries).
+#
+# Development credentials below are labelled development-only and are not for any shared or production environment.
+#
+# Start all seven:      docker compose up -d --build
+# Start one application: docker compose up -d --build erp-db erp
+
+x-db-defaults: &db
+  image: pgvector/pgvector:pg16
   restart: unless-stopped
-  environment:
-    DATA_DIR: /data
+  tmpfs: []
   healthcheck:
-    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=3)"]
-    interval: 15s
-    timeout: 5s
-    retries: 3
+    test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+    interval: 3s
+    timeout: 3s
+    retries: 30
+
+x-app-defaults: &app
+  restart: unless-stopped
+  environment: &app-env
+    RUN_MIGRATIONS: "true"
+    SEED_PROFILE: ${SEED_PROFILE:-light}
+    SEED_TENANT: lsk-us
+    DEMO_PASSWORD: dev-only-password
+    WEBHOOK_DISPATCH: "true"
 
 services:
+  erp-db:
+    <<: *db
+    environment: {POSTGRES_USER: erp_app, POSTGRES_PASSWORD: erp-dev-only, POSTGRES_DB: erp}
+    volumes: ["erp-pgdata:/var/lib/postgresql/data"]
+
+  wms-db:
+    <<: *db
+    environment: {POSTGRES_USER: wms_app, POSTGRES_PASSWORD: wms-dev-only, POSTGRES_DB: wms}
+    volumes: ["wms-pgdata:/var/lib/postgresql/data"]
+
+  tms-db:
+    <<: *db
+    environment: {POSTGRES_USER: tms_app, POSTGRES_PASSWORD: tms-dev-only, POSTGRES_DB: tms}
+    volumes: ["tms-pgdata:/var/lib/postgresql/data"]
+
+  crm-db:
+    <<: *db
+    environment: {POSTGRES_USER: crm_app, POSTGRES_PASSWORD: crm-dev-only, POSTGRES_DB: crm}
+    volumes: ["crm-pgdata:/var/lib/postgresql/data"]
+
+  knowledge-db:
+    <<: *db
+    environment: {POSTGRES_USER: knowledge_app, POSTGRES_PASSWORD: knowledge-dev-only, POSTGRES_DB: knowledge}
+    volumes: ["knowledge-pgdata:/var/lib/postgresql/data"]
+
+  analytics-db:
+    <<: *db
+    environment: {POSTGRES_USER: analytics_app, POSTGRES_PASSWORD: analytics-dev-only, POSTGRES_DB: analytics}
+    volumes: ["analytics-pgdata:/var/lib/postgresql/data"]
+
+  edi-db:
+    <<: *db
+    environment: {POSTGRES_USER: edi_app, POSTGRES_PASSWORD: edi-dev-only, POSTGRES_DB: edi}
+    volumes: ["edi-pgdata:/var/lib/postgresql/data"]
+
   erp:
-    <<: *common
+    <<: *app
+    build: {context: ., dockerfile: services/erp/Dockerfile}
     environment:
-      APP_KIND: erp
-      DATA_DIR: /data
-    ports: ["127.0.0.1:8101:8000"]
-    volumes: ["./volumes/erp:/data"]
+      <<: *app-env
+      DATABASE_URL: postgresql+asyncpg://erp_app:erp-dev-only@erp-db:5432/erp
+      SIGNING_KEY_PATH: /data/keys/erp-signing.pem
+    ports: ["127.0.0.1:8101:8101"]
+    volumes: ["erp-data:/data"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8101/readyz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    depends_on: {erp-db: {condition: service_healthy}}
+
   wms:
-    <<: *common
+    <<: *app
+    build: {context: ., dockerfile: services/wms/Dockerfile}
     environment:
-      APP_KIND: wms
-      DATA_DIR: /data
-    ports: ["127.0.0.1:8102:8000"]
-    volumes: ["./volumes/wms:/data"]
+      <<: *app-env
+      DATABASE_URL: postgresql+asyncpg://wms_app:wms-dev-only@wms-db:5432/wms
+      SIGNING_KEY_PATH: /data/keys/wms-signing.pem
+    ports: ["127.0.0.1:8102:8102"]
+    volumes: ["wms-data:/data"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8102/readyz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    depends_on: {wms-db: {condition: service_healthy}}
+
   tms:
-    <<: *common
+    <<: *app
+    build: {context: ., dockerfile: services/tms/Dockerfile}
     environment:
-      APP_KIND: tms
-      DATA_DIR: /data
-    ports: ["127.0.0.1:8103:8000"]
-    volumes: ["./volumes/tms:/data"]
+      <<: *app-env
+      DATABASE_URL: postgresql+asyncpg://tms_app:tms-dev-only@tms-db:5432/tms
+      SIGNING_KEY_PATH: /data/keys/tms-signing.pem
+    ports: ["127.0.0.1:8103:8103"]
+    volumes: ["tms-data:/data"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8103/readyz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    depends_on: {tms-db: {condition: service_healthy}}
+
   crm:
-    <<: *common
+    <<: *app
+    build: {context: ., dockerfile: services/crm/Dockerfile}
     environment:
-      APP_KIND: crm
-      DATA_DIR: /data
-    ports: ["127.0.0.1:8104:8000"]
-    volumes: ["./volumes/crm:/data"]
+      <<: *app-env
+      DATABASE_URL: postgresql+asyncpg://crm_app:crm-dev-only@crm-db:5432/crm
+      SIGNING_KEY_PATH: /data/keys/crm-signing.pem
+    ports: ["127.0.0.1:8104:8104"]
+    volumes: ["crm-data:/data"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8104/readyz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    depends_on: {crm-db: {condition: service_healthy}}
+
   knowledge:
-    <<: *common
+    <<: *app
+    build: {context: ., dockerfile: services/knowledge/Dockerfile}
     environment:
-      APP_KIND: knowledge
-      DATA_DIR: /data
-    ports: ["127.0.0.1:8105:8000"]
-    volumes: ["./volumes/knowledge:/data"]
+      <<: *app-env
+      DATABASE_URL: postgresql+asyncpg://knowledge_app:knowledge-dev-only@knowledge-db:5432/knowledge
+      SIGNING_KEY_PATH: /data/keys/knowledge-signing.pem
+    ports: ["127.0.0.1:8105:8105"]
+    volumes: ["knowledge-data:/data"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8105/readyz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    depends_on: {knowledge-db: {condition: service_healthy}}
+
   analytics:
-    <<: *common
+    <<: *app
+    build: {context: ., dockerfile: services/analytics/Dockerfile}
     environment:
-      APP_KIND: analytics
-    ports: ["127.0.0.1:8106:8000"]
+      <<: *app-env
+      DATABASE_URL: postgresql+asyncpg://analytics_app:analytics-dev-only@analytics-db:5432/analytics
+      SIGNING_KEY_PATH: /data/keys/analytics-signing.pem
+      DATA_DIR: /data/lake
+      BUILD_ON_START: "true"
+    ports: ["127.0.0.1:8106:8106"]
+    volumes: ["analytics-data:/data"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8106/readyz', timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 120s
+    depends_on: {analytics-db: {condition: service_healthy}}
+
   edi:
-    <<: *common
+    <<: *app
+    build: {context: ., dockerfile: services/edi/Dockerfile}
     environment:
-      APP_KIND: edi
-      DATA_DIR: /data
-    ports: ["127.0.0.1:8107:8000"]
-    volumes: ["./volumes/edi:/data"]
-  portal:
-    <<: *common
-    environment:
-      APP_KIND: portal
-      ERP_URL: http://erp:8000
-      WMS_URL: http://wms:8000
-      TMS_URL: http://tms:8000
-      CRM_URL: http://crm:8000
-      KNOWLEDGE_URL: http://knowledge:8000
-      ANALYTICS_URL: http://analytics:8000
-      EDI_URL: http://edi:8000
-    ports: ["127.0.0.1:8080:8000"]
-    depends_on:
-      erp: {condition: service_healthy}
-      wms: {condition: service_healthy}
-      tms: {condition: service_healthy}
-      crm: {condition: service_healthy}
-      knowledge: {condition: service_healthy}
-      analytics: {condition: service_healthy}
-      edi: {condition: service_healthy}
+      <<: *app-env
+      DATABASE_URL: postgresql+asyncpg://edi_app:edi-dev-only@edi-db:5432/edi
+      SIGNING_KEY_PATH: /data/keys/edi-signing.pem
+    ports: ["127.0.0.1:8107:8107"]
+    volumes: ["edi-data:/data"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8107/readyz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    depends_on: {edi-db: {condition: service_healthy}}
+
+volumes:
+  erp-pgdata:
+  wms-pgdata:
+  tms-pgdata:
+  crm-pgdata:
+  knowledge-pgdata:
+  analytics-pgdata:
+  edi-pgdata:
+  erp-data:
+  wms-data:
+  tms-data:
+  crm-data:
+  knowledge-data:
+  analytics-data:
+  edi-data:

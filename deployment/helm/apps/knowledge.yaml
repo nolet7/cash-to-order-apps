@@ -1,0 +1,5 @@
+application:
+  name: knowledge
+  port: 8105
+  hostname: knowledge.tech-reliant.com
+  namespace: lsk-knowledge

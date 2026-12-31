@@ -1,0 +1,87 @@
+{
+  "run_on": "2026-12-29",
+  "results": [
+    {
+      "scenario": 4,
+      "title": "partial fulfilment and a backorder",
+      "status": "created",
+      "result": {
+        "order_id": "ORD-10246",
+        "status": "partially_fulfilled",
+        "shipped_quantity": 100,
+        "ordered_quantity": 200,
+        "listed_as_backorder": true
+      }
+    },
+    {
+      "scenario": 3,
+      "title": "inventory shortage below the reorder point",
+      "status": "created",
+      "result": {
+        "warehouse_id": "WH-TX-02",
+        "sku": "FG-DEXTROSE-25",
+        "delta": -99850,
+        "listed_as_shortage": true
+      }
+    },
+    {
+      "scenario": 7,
+      "title": "incorrect invoice corrected by a credit note",
+      "status": "created",
+      "result": {
+        "invoice_id": "INV-30051",
+        "credit_note": "CN-5002",
+        "amount": "25.00"
+      }
+    },
+    {
+      "scenario": 9,
+      "title": "duplicate EDI purchase order resent",
+      "status": "created",
+      "result": {
+        "resent": "EDI-850-1001",
+        "response": {
+          "results": [
+            {
+              "id": "EDI-850-1001",
+              "doc_type": "850",
+              "control_number": "000001001",
+              "status": "duplicate",
+              "error_code": null,
+              "dead_letter_id": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "scenario": 14,
+      "title": "returned goods received",
+      "status": "created",
+      "result": {
+        "return_id": "RET-1",
+        "disposition": "restock",
+        "quantity": 5
+      }
+    },
+    {
+      "scenario": 6,
+      "title": "damaged shipment exception",
+      "status": "created",
+      "result": {
+        "shipment_id": "SHP-45002",
+        "exception_type": "damaged_shipment",
+        "open_exceptions": 1
+      }
+    },
+    {
+      "scenario": 11,
+      "title": "compensation request rejected",
+      "status": "created",
+      "result": {
+        "request_id": "COMP-9100",
+        "status": "rejected"
+      }
+    }
+  ]
+}

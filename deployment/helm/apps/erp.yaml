@@ -1,0 +1,6 @@
+# ERP release values. The cloud overlay (deployment/aws/values/common.yaml) supplies ingress, registry and secret settings.
+application:
+  name: erp
+  port: 8101
+  hostname: erp.tech-reliant.com
+  namespace: lsk-erp

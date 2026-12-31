@@ -1,0 +1,4 @@
+# Copy to backend.hcl (git-ignored) and set the bucket created by infrastructure/gcp/bootstrap.
+# State for development is kept separate from production and from AWS.
+bucket = "REPLACE_WITH_STATE_BUCKET"
+prefix = "gcp/development"

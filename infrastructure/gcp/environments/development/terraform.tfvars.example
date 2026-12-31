@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars (git-ignored). Placeholders are obviously fake; do not commit real values.
+project_id         = "REPLACE_WITH_APPROVED_PROJECT_ID"
+region             = "us-central1"
+domain             = "tech-reliant.com"
+billing_account_id = "REPLACE_WITH_BILLING_ACCOUNT_ID"
+admin_cidrs        = ["203.0.113.10/32"]
+alert_emails       = ["REPLACE_WITH_OWNER_EMAIL"]
+budget_amount      = 400

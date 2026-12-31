@@ -1,0 +1,13 @@
+{{- if and .Values.ingress.enabled .Values.ingress.managedCertificate.enabled }}
+# Google-managed certificate for this application's exact host. It is issued only after the DNS A record points at the
+# reserved global IP (see DNS_RECORDS_REQUIRED.md). Never a wildcard.
+apiVersion: networking.gke.io/v1
+kind: ManagedCertificate
+metadata:
+  name: {{ include "lsk-app.fullname" . }}-cert
+  labels:
+    {{- include "lsk-app.labels" . | nindent 4 }}
+spec:
+  domains:
+    - {{ .Values.application.hostname | quote }}
+{{- end }}

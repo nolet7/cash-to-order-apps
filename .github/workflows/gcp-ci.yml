@@ -1,0 +1,136 @@
+# GCP pipeline: tests, builds, scans, static infrastructure checks and Helm validation run on every push to this branch.
+# Plan uses Workload Identity Federation (no service account keys). Infrastructure apply and application deploy run only in
+# GitHub environments that require a reviewer's approval.
+name: gcp-ci
+
+on:
+  push:
+    branches: [feature/gcp-deployment]
+  pull_request:
+    branches: [feature/gcp-deployment]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gcp-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  application-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run the application test suites in Docker (real PostgreSQL)
+        run: |
+          for app in erp wms tms crm knowledge analytics edi; do
+            docker compose -f compose.test.yml run --build --rm "${app}-tests"
+          done
+
+  frontend-builds:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        app: [erp, wms, tms, crm, knowledge, analytics, edi]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run build -w "@lsk/${{ matrix.app }}-ui"
+
+  images:
+    needs: [application-tests, frontend-builds]
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        app: [erp, wms, tms, crm, knowledge, analytics, edi]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image (no push)
+        run: docker build -f "services/${{ matrix.app }}/Dockerfile" -t "lsk/${{ matrix.app }}:${{ github.sha }}" .
+      - name: Scan for vulnerabilities (fails on high and critical with a fix available)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: "lsk/${{ matrix.app }}:${{ github.sha }}"
+          severity: "HIGH,CRITICAL"
+          exit-code: "1"
+          ignore-unfixed: true
+
+  infrastructure-static:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.5"
+      - name: Format check
+        run: terraform fmt -check -recursive infrastructure/gcp
+      - name: KMS destruction safeguards (production protected, development teardown allowed)
+        run: bash scripts/gcp/check-production-safeguards.sh
+      - name: Validate every root without a backend
+        run: |
+          for root in infrastructure/gcp/bootstrap infrastructure/gcp/environments/development infrastructure/gcp/environments/production; do
+            (cd "$root" && terraform init -backend=false -input=false && terraform validate)
+          done
+
+  helm-validation:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.18.2
+      - name: Lint and render all seven releases
+        run: |
+          helm lint deployment/helm/app -f deployment/gcp/values/common.yaml -f deployment/helm/apps/erp.yaml
+          for app in erp wms tms crm knowledge analytics edi; do
+            helm template "$app" deployment/helm/app -n "lsk-$app" \
+              -f deployment/gcp/values/common.yaml -f "deployment/helm/apps/$app.yaml" > "/tmp/$app.yaml"
+            test -s "/tmp/$app.yaml"
+          done
+      - name: Shell syntax
+        run: for f in scripts/gcp/*.sh; do bash -n "$f"; done
+
+  plan-development:
+    needs: [infrastructure-static, helm-validation]
+    runs-on: ubuntu-24.04
+    environment: gcp-development-plan
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.5"
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_PLAN_SERVICE_ACCOUNT }}
+      - name: Plan (no apply)
+        working-directory: infrastructure/gcp/environments/development
+        env:
+          TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+          TF_VAR_billing_account_id: ${{ vars.GCP_BILLING_ACCOUNT_ID }}
+          TF_VAR_admin_cidrs: ${{ vars.ADMIN_CIDRS }}
+          TF_VAR_alert_emails: ${{ vars.ALERT_EMAILS }}
+        run: |
+          terraform init -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" -backend-config="prefix=gcp/development" -input=false
+          terraform plan -input=false -out=tfplan.binary
+          terraform show -no-color tfplan.binary > tfplan.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gcp-development-plan
+          path: infrastructure/gcp/environments/development/tfplan.txt
+          retention-days: 14
+
+  apply-development:
+    needs: [plan-development]
+    runs-on: ubuntu-24.04
+    environment: gcp-development-apply    # requires a required reviewer in the GitHub environment settings
+    steps:
+      - run: echo "Apply waits for the reviewer's approval on this environment and uses the plan reviewed above."

@@ -1,0 +1,14 @@
+# Terraform state, plans, local variables and generated outputs must never be committed.
+**/.terraform/
+**/*.tfstate
+**/*.tfstate.*
+**/*.tfplan
+**/tfplan.binary
+**/tfplan.txt
+**/destroy.binary
+**/destroy.txt
+**/terraform.tfvars
+**/backend.hcl
+**/outputs.json
+**/*.auto.tfvars
+**/*.json.key

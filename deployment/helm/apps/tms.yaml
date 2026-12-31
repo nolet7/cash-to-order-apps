@@ -1,0 +1,5 @@
+application:
+  name: tms
+  port: 8103
+  hostname: tms.tech-reliant.com
+  namespace: lsk-tms
